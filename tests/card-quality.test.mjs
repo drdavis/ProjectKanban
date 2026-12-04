@@ -115,3 +115,21 @@ test("reopening completed work invalidates verification without mutating histori
   assert.equal(executionAfterTransition(previous,"Fixing","Verify"),previous);
   assert.equal(executionAfterTransition(previous,"Closed","Closed"),previous);
 });
+
+
+test("all advertised MCP tools have object-root input schemas, including collaboration intersections",async()=>{
+ const readers={getProduct:async()=>({}),listCards:async()=>[],getCard:async()=>null};
+ let calls=0;
+ const writers={create:async()=>({}),move:async()=>({}),update:async()=>({}),delete:async()=>({}),roadmap:async()=>({}),collaborate:async()=>{calls++;return {ok:true}}};
+ const request=(method,params)=>new Request('https://example.test/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+ const discovery=await (await handleMcpRequest(request('tools/list',{}),readers,writers)).json();
+ for(const tool of discovery.result.tools)assert.equal(tool.inputSchema.type,'object',tool.name);
+ const schema=discovery.result.tools.find(t=>t.name==='collaborate').inputSchema;
+ assert.ok(schema.oneOf?.length,'Preserve action-specific and shared validation constraints');
+ for(const branch of schema.oneOf){assert.ok(branch.required.includes('action'));assert.ok(branch.required.includes('productId'));assert.ok(branch.required.includes('revision'));}
+ const args={action:'comment',productId:crypto.randomUUID(),cardId:crypto.randomUUID(),revision:0,requestId:crypto.randomUUID(),text:'Test comment'};
+ const valid=await (await handleMcpRequest(request('tools/call',{name:'collaborate',arguments:args}),readers,writers)).json();
+ assert.equal(valid.result.isError,undefined);assert.equal(calls,1);
+ const invalid=await (await handleMcpRequest(request('tools/call',{name:'collaborate',arguments:{...args,cardId:undefined}}),readers,writers)).json();
+ assert.equal(invalid.error.code,-32602);assert.equal(calls,1);
+});

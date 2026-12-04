@@ -205,6 +205,7 @@ test('MCP updates and duplicate deletion enforce scope, revision, claims and rep
  const [token]=await db.insert(api.mcpTokens).values({productId:p.id,createdBy:'owner',label:'Cleanup',digest:credential.digest,canWrite:true,expiresAt:new Date(Date.now()+60000)}).returning();
  const call=async(name,args={},method='tools/call')=>(await api.workspaceMCP(new Request('https://example.test/api/mcp/workspace',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+credential.token},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params:method==='tools/list'?{}:{name,arguments:{productId:p.id,...args}}})}))).json();
  const tools=(await call('',{},'tools/list')).result.tools;
+ for(const tool of tools)assert.equal(tool.inputSchema.type,'object',tool.name);
  assert.ok(tools.some(t=>t.name==='update_card'));assert.ok(tools.some(t=>t.name==='delete_card'&&t.annotations.destructiveHint));
  let result=await call('update_card',{cardId:survivor.id,expectedRevision:0,fields:{title:'Keep unique details',description:'Preserved notes'}});
  assert.equal(result.result.isError,undefined);
