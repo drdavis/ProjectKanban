@@ -21,7 +21,7 @@ Use your actual domain; `YOUR_PERMANENT_DOMAIN` is a placeholder. Do not append 
 ### 2. Create the right token
 
 1. Enter a label such as `Codex on my laptop`.
-2. Select **Allow this token to create, edit and move cards** if you want the tool to update your board. Otherwise leave it unchecked for read-only access.
+2. Select **Allow this token to create, edit, move and delete cards** if you want the tool to update your board. Otherwise leave it unchecked for read-only access.
 3. Click **Create token**.
 4. Keep the panel open while configuring your client. The full token is shown only when issued.
 
@@ -53,7 +53,7 @@ Ask your coding tool:
 
 Success is a response containing actual card results from `list_cards` and `get_card`, not just a statement that the server exists. An empty card list is also a valid response for an empty board.
 
-A write-enabled token additionally exposes `create_card`, `update_card`, and `move_card`. Select the separate roadmap permission when issuing a token to expose `update_roadmap`; existing tokens do not gain roadmap access. To test writes intentionally, ask the tool to create a clearly labeled connection-test card with acceptance criteria, move it to Ready, and read it back. Verify it appears on the selected product's board. This creates a real card; do not run it merely to test read access.
+A write-enabled token additionally exposes `create_card`, `update_card`, `move_card`, and `delete_card`. Select the separate roadmap permission when issuing a token to expose `update_roadmap`; existing tokens do not gain roadmap access. To test writes intentionally, ask the tool to create a clearly labeled connection-test card with acceptance criteria, move it to Ready, and read it back. Verify it appears on the selected product's board. This creates a real card; do not run it merely to test read access.
 
 **Opening `/api/mcp` in a browser is not a test.** Browser navigation sends GET; this endpoint accepts MCP POST requests and returns 405 to GET.
 
@@ -136,3 +136,16 @@ Its route is `/api/mcp/magic-diagram`. Configure these production environment va
 Register the same resource URL with Neon Auth. Use `/mcp/connect` and `/mcp/connect/consent` on the permanent app origin as login and consent pages. Redeploy after changing environment variables. Configure the MCP client for OAuth with no static product-token Authorization header, and complete browser login/consent. This pilot grants read and write access to the configured product owned by the signed-in account.
 
 When diagnosing, report which method is being used, the URL (without credentials), the actual response/error, and whether tools loaded. Do not infer successful OAuth from a bare 401 or from a successful application deployment.
+
+## Edit cards and remove duplicates
+
+Write-enabled connections expose `update_card` and `delete_card` on both product and workspace endpoints. Existing write tokens support deletion; read-only tokens do not. Reconnect/refresh the client's tool list after deployment if a tool is absent. No token replacement is needed for an existing valid write token. Workspace calls also require `productId`.
+
+1. Read `get_product` and the candidate cards. Compare their details; matching titles alone do not establish duplication.
+2. Use `update_card` with `cardId`, current `expectedRevision`, and `fields` to preserve unique information on the card to keep. Omitted fields remain unchanged.
+3. Read the new product revision. Use `delete_card` with the unwanted `cardId`, surviving `duplicateOf`, a nonempty `reason`, current `expectedRevision`, and a new UUID `requestId`.
+4. Verify the removed card is absent and the surviving card retains its details and attachments.
+
+Deletion removes the active card but retains a full snapshot and the existing activity history. Duplicate deletion transfers stored attachments to the surviving card without claiming that discussion or evidence fields have been merged. Ordinary deletion omits `duplicateOf`; historical attachment records remain stored but are no longer available through that card's download route. There is no restore UI. Referencing cards must first have their dependency, parent or duplicate links reassigned using `update_card`. Archived boards, foreign cards, conflicting agent claims and stale revisions are rejected. An identical retry uses the same requestId and does not delete twice.
+
+Validation: database-backed MCP tests cover partial edits, tool discovery, read-only denial, cross-board denial, stale revisions, claims, references, archived boards, attachment transfer, audit snapshots and retry replay.

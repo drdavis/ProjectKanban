@@ -61,3 +61,5 @@ export const updateArgs = z.object({cardId:z.uuid(),expectedRevision:revision,fi
 export const roadmapArgs = z.object({expectedRevision:revision,requestId:z.uuid(),reviewed:z.literal(true),
   roadmap:z.string().trim().max(12000),releases:z.array(releaseFields.extend({id:z.uuid()}).strict()).max(100).optional(),
 }).strict();
+
+export const deleteArgs = z.object({cardId:z.uuid(),expectedRevision:revision,requestId:z.uuid(),reason:z.string().trim().min(1).max(2000),duplicateOf:z.uuid().optional()}).strict();

@@ -81,11 +81,11 @@ export function McpAccess({productId, productName, products=[]}: {productId: str
       <Button variant="outline" disabled={!serverUrl} onClick={() => void copy(serverUrl, "Server URL")}>Copy server URL</Button>
       <p>This workspace endpoint lets your tool discover authorized products with list_products. Every product operation requires an explicit productId. Existing single-product connections at /api/mcp continue to work.</p>
       <h3>2. Authorize products for this connection</h3>
-      <p>Tokens expire after 30 days. Select write access if your coding tool should add and move cards. Leave it unchecked for read-only access.</p>
+      <p>Tokens expire after 30 days. Select write access if your coding tool should create, edit, move and delete cards. Leave it unchecked for read-only access.</p>
       <form onSubmit={issue}>
         <label>Additional products<select name="productIds" multiple>{products.filter(p=>p.id!==productId).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><p>{productName} is always included. Select only the other products this coding tool needs.</p>
         <label>Token label<input name="label" required maxLength={80} placeholder="e.g. Codex on my laptop"/></label>
-        <label className="checkbox"><input type="checkbox" name="canWrite"/> Allow this token to create, edit and move cards</label>
+        <label className="checkbox"><input type="checkbox" name="canWrite"/> Allow this token to create, edit, move and delete cards</label>
         <label className="checkbox"><input type="checkbox" name="canPlan"/> Also allow reviewed roadmap and release updates (requires card write access)</label>
         <Button type="submit" disabled={busy || !tokens}>Create token</Button>
       </form>
@@ -112,7 +112,7 @@ export function McpAccess({productId, productName, products=[]}: {productId: str
       <p>If your client has a dedicated bearer-token field instead of custom headers, paste the token only. Use one method, not both. A field named “Bearer token environment variable” expects a variable name, not the token; use the custom Authorization header for this desktop setup.</p>
       <h3>4. Verify in a new session</h3>
       <p>Save, reconnect the server, and start a new coding session. Ask: “Use the {productName} MCP connection to list development cards, then read one card’s details. Do not change any cards.”</p>
-      <p>Success means actual card results from <code>list_cards</code> and <code>get_card</code>. Write tokens also expose <code>create_card</code>, <code>update_card</code> and <code>move_card</code>. Roadmap permission adds <code>update_roadmap</code>. Opening the server URL in a browser is not a connection test.</p>
+      <p>Success means actual card results from <code>list_cards</code> and <code>get_card</code>. Write tokens also expose <code>create_card</code>, <code>update_card</code>, <code>move_card</code> and <code>delete_card</code>. Roadmap permission adds <code>update_roadmap</code>. Opening the server URL in a browser is not a connection test.</p>
       <details><summary>5. Add agent workflow guidance · v{workflowVersion}</summary>
         <p>Optional: make your agent use this board for planning, execution, bug triage and verification. Connecting MCP alone does not install guidance or start background work.</p>
         <ol><li>Copy the workflow below.</li><li>Merge it into your project's AGENTS.md (Codex), CLAUDE.md (Claude Code), or the project-instructions field in your coding tool. Preserve existing instructions.</li><li>In a new session, ask the agent to call get_product and get_workflow, confirm {productName}, and explain its next action before editing.</li></ol>

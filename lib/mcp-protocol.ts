@@ -1,6 +1,6 @@
 import { collabCommand } from "./collaboration.ts";
 import { z } from "zod";
-import { createArgs, moveArgs, updateArgs, roadmapArgs } from "./mcp-inputs.ts";
+import { createArgs, moveArgs, updateArgs, roadmapArgs, deleteArgs } from "./mcp-inputs.ts";
 import { agentWorkflow, workflowVersion } from "./agent-workflow.ts";
 
 const version = "2025-11-25";
@@ -37,6 +37,7 @@ const writeTools = [
 ];
 
 export type McpWriters = {
+  delete?: (args: z.output<typeof deleteArgs>) => Promise<unknown>;
   collaborate?: (args:z.output<typeof collabCommand>)=>Promise<unknown>;
   create: (args: z.output<typeof createArgs>) => Promise<unknown>;
   move: (args: z.output<typeof moveArgs>) => Promise<unknown>;
@@ -90,10 +91,17 @@ export async function handleMcpRequest(request: Request, readers: McpReaders, wr
         ...(readers.getProduct ? [{name:"get_product",description:"Read this product’s roadmap, releases, revision and workflow policy before planning or writes.",inputSchema:z.toJSONSchema(z.object({}).strict()),annotations:{readOnlyHint:true}}] : []),
         ...(writers ? writeTools : []),
         ...(writers?.collaborate ? [{name:"collaborate",description:"Assign authorized humans, comment, claim/release work, save agent handoffs and record delivery evidence. Human ownership is separate from agent execution. Requires latest revision and a unique requestId.",inputSchema:z.toJSONSchema(collabCommand),annotations:{readOnlyHint:false,destructiveHint:false}}] : []),
+        ...(writers?.delete ? [{name:"delete_card",description:"Remove a card from the authorized board, retaining its audit history. Supply a reason, latest revision and retry requestId. For duplicates supply duplicateOf (the card to keep); attachments move to it. Referenced cards must be unlinked first.",inputSchema:z.toJSONSchema(deleteArgs),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false}}] : []),
         ...(writers?.update ? [{name:"update_card",description:"Partially update a card's brief, bug report, plan, tests, evidence or metadata. Requires latest product revision; does not move the card.",inputSchema:z.toJSONSchema(updateArgs),annotations:{readOnlyHint:false,destructiveHint:false}}] : []),
         ...(writers?.roadmap ? [{name:"update_roadmap",description:"Publish a reviewed roadmap and optional complete release list. Requires a roadmap-enabled token, latest revision and retry requestId.",inputSchema:z.toJSONSchema(roadmapArgs),annotations:{readOnlyHint:false,destructiveHint:false}}] : []),
       ]});
     case "tools/call": {
+      if(params?.name === "delete_card"){
+        if(!writers?.delete)return reply({isError:true,content:[{type:"text",text:"Write access is required."}]});
+        const args=deleteArgs.safeParse(params.arguments);if(!args.success)return error(-32602,"Invalid delete_card arguments.",requestId);
+        const outcome=await writers.delete(args.data);
+        return outcome && typeof outcome==="object" && "error" in outcome ? reply({isError:true,content:[{type:"text",text:String(outcome.error)}]}) : toolResult(outcome);
+      }
       if(params?.name === "collaborate"){
         if(!writers?.collaborate)return reply({isError:true,content:[{type:"text",text:"Write access is required."}]});
         const parsed=collabCommand.safeParse(params.arguments);if(!parsed.success)return error(-32602,"Invalid collaboration arguments.",requestId);

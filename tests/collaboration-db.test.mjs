@@ -198,3 +198,42 @@ test('uncertain email outcome does not claim failure or overwrite concurrent inv
   const rows=await (await api.invitationsGET(req('/api/invitations?product='+p.id))).json();assert.equal(rows[0].state,'accepted');assert.equal(rows[0].delivery.status,'unknown');
  }finally{globalThis.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.INVITATION_FROM_EMAIL;}
 });
+
+test('MCP updates and duplicate deletion enforce scope, revision, claims and replay while preserving evidence',async()=>{
+ const p=await fixture(),other=await fixture(),duplicate=await card(p),survivor=await card(p),foreign=await card(other);
+ const credential=api.createMcpToken();
+ const [token]=await db.insert(api.mcpTokens).values({productId:p.id,createdBy:'owner',label:'Cleanup',digest:credential.digest,canWrite:true,expiresAt:new Date(Date.now()+60000)}).returning();
+ const call=async(name,args={},method='tools/call')=>(await api.workspaceMCP(new Request('https://example.test/api/mcp/workspace',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+credential.token},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params:method==='tools/list'?{}:{name,arguments:{productId:p.id,...args}}})}))).json();
+ const tools=(await call('',{},'tools/list')).result.tools;
+ assert.ok(tools.some(t=>t.name==='update_card'));assert.ok(tools.some(t=>t.name==='delete_card'&&t.annotations.destructiveHint));
+ let result=await call('update_card',{cardId:survivor.id,expectedRevision:0,fields:{title:'Keep unique details',description:'Preserved notes'}});
+ assert.equal(result.result.isError,undefined);
+ const args={cardId:duplicate.id,expectedRevision:1,requestId:crypto.randomUUID(),reason:'Same work recorded twice',duplicateOf:survivor.id};
+ assert.equal((await call('delete_card',{...args,expectedRevision:0})).result.isError,true);
+ assert.equal((await call('delete_card',{...args,cardId:foreign.id})).result.isError,true);
+ assert.equal((await call('delete_card',{...args,duplicateOf:foreign.id})).result.isError,true);
+ assert.equal((await call('delete_card',{...args,duplicateOf:duplicate.id})).result.isError,true);
+ await db.update(api.mcpTokens).set({canWrite:false}).where(api.eq(api.mcpTokens.id,token.id));
+ assert.equal((await call('delete_card',args)).result.isError,true);
+ assert.ok(!(await call('',{},'tools/list')).result.tools.some(t=>t.name==='delete_card'));
+ await db.update(api.mcpTokens).set({canWrite:true}).where(api.eq(api.mcpTokens.id,token.id));
+ const [claim]=await db.insert(api.activity).values({productId:p.id,actor:'MCP · Other',action:'Agent claim',after:{cardId:duplicate.id,actor:'MCP · Other',expiresAt:new Date(Date.now()+60000).toISOString(),released:false}}).returning();
+ assert.equal((await call('delete_card',args)).result.isError,true);
+ await db.delete(api.activity).where(api.eq(api.activity.id,claim.id));
+ await db.update(api.cards).set({execution:{blockers:[duplicate.id]}}).where(api.eq(api.cards.id,survivor.id));
+ assert.match((await call('delete_card',args)).result.content[0].text,/Reassign references/);
+ await db.update(api.cards).set({execution:null}).where(api.eq(api.cards.id,survivor.id));
+ const [archive]=await db.insert(api.activity).values({productId:p.id,actor:'owner',action:'Product archive',after:{archived:true}}).returning();
+ assert.equal((await call('delete_card',args)).result.isError,true);
+ await db.delete(api.activity).where(api.eq(api.activity.id,archive.id));
+ const [attachment]=await db.insert(api.activity).values({productId:p.id,actor:'owner',action:'Stored attachment',after:{cardId:duplicate.id,name:'evidence.txt',data:'kept'}}).returning();
+ result=await call('delete_card',args);assert.equal(result.result.isError,undefined);assert.equal(JSON.parse(result.result.content[0].text).deleted,true);
+ assert.equal(JSON.parse((await call('delete_card',args)).result.content[0].text).replayed,true);
+ assert.equal((await call('delete_card',{...args,reason:'Different payload'})).result.isError,true);
+ assert.equal((await call('get_card',{cardId:duplicate.id})).result.isError,true);
+ const kept=JSON.parse((await call('get_card',{cardId:survivor.id})).result.content[0].text);assert.equal(kept.title,'Keep unique details');assert.equal(kept.description,'Preserved notes');
+ const history=await db.select().from(api.activity).where(api.eq(api.activity.productId,p.id));
+ assert.equal(history.find(e=>e.id===attachment.id).after.cardId,survivor.id);
+ const deleted=history.filter(e=>e.action==='Deleted card');assert.equal(deleted.length,1);assert.equal(deleted[0].before.id,duplicate.id);assert.equal(deleted[0].after.duplicateOf,survivor.id);
+ const direct=await call('delete_card',{cardId:survivor.id,expectedRevision:2,requestId:crypto.randomUUID(),reason:'Remove test task'});assert.equal(direct.result.isError,undefined);
+});

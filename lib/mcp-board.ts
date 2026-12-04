@@ -1,3 +1,4 @@
+import { canClaim, type Claim } from "./collaboration";
 import { collaborate,latestEvent } from "./collaboration-store";
 import { readQualityPolicy } from "./quality-policy-store";
 import { createHash } from "node:crypto";
@@ -54,6 +55,26 @@ export async function handleBoardMcp(request: Request, access: {productId: strin
   }
   const summary = (card: typeof cards.$inferSelect) => ({id:card.id,title:card.title,status:card.status});
   const writers: McpWriters = {
+    delete: ({cardId,expectedRevision,requestId,reason,duplicateOf}) => transact(expectedRevision,requestId,{operation:"delete",cardId,reason,duplicateOf},async(tx,product)=>{
+      const archived=(await latestEvent(tx,product.id,"Product archive"))?.after as {archived?:boolean}|undefined;
+      if(archived?.archived)throw new RequestError("Restore this archived product before editing.",409);
+      const all=await tx.select().from(cards).where(productScope);
+      const card=all.find(c=>c.id===cardId);
+      if(!card)throw new RequestError("Card not found.",404);
+      if(duplicateOf && (duplicateOf===cardId || !all.some(c=>c.id===duplicateOf)))throw new RequestError("Choose a different surviving card from this product.");
+      for(const id of [cardId,...(duplicateOf?[duplicateOf]:[])]){
+        const claim=(await latestEvent(tx,product.id,"Agent claim",id))?.after as Claim|undefined;
+        if(!canClaim(claim,actor))throw new RequestError("Another agent has claimed this task. Release or wait for its claim before deleting.",409);
+      }
+      const references=all.filter(c=>c.id!==cardId && (c.execution?.blockers?.includes(cardId)||c.execution?.parentId===cardId||c.execution?.bug?.duplicateOf===cardId));
+      if(references.length)throw new RequestError("Reassign references before deleting: "+references.map(c=>c.id).join(", "),409);
+      if(duplicateOf){
+        await tx.update(activity).set({after:sql`jsonb_set(${activity.after}, '{cardId}', to_jsonb(${duplicateOf}::text))`}).where(and(eq(activity.productId,product.id),eq(activity.action,"Stored attachment"),sql`${activity.after}->>'cardId' = ${cardId}`));
+      }
+      await tx.insert(activity).values({productId:product.id,actor,action:"Deleted card",before:card,after:{cardId,reason,duplicateOf:duplicateOf??null}});
+      await tx.delete(cards).where(and(productScope,eq(cards.id,cardId)));
+      return {deleted:true,cardId,duplicateOf:duplicateOf??null};
+    }),
     collaborate: input=>transact(input.revision,input.requestId,input,(tx,product)=>collaborate(tx,product,actor,"editor",input)),
     create: ({board,requestId,expectedRevision,acceptanceCriteria,...fields}) => transact(expectedRevision,requestId,{operation:"create",board,acceptanceCriteria,...fields},async(tx,product)=>
       summary(await saveCard(tx,product.id,actor,cardFields.parse({...fields,criteria:acceptanceCriteria,kind:board,status:board==="bug"?"Reported":"Backlog"})))),
