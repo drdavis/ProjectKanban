@@ -4,6 +4,8 @@
 
 ProjectKanban is an open-source workspace for people building products with Codex, Claude Code, and other MCP-compatible tools. Keep roadmaps, development tasks, bugs, and verification evidence in one place—across chats, accounts, and computers.
 
+[Watch the ProjectKanban walkthrough on Loom](https://www.loom.com/share/72ddde6749d94bf09854d43970681600)
+
 ![ProjectKanban's own development board, with phase colors and work moving through In Progress, Review, and Done](docs/images/projectkanban-board.jpg)
 
 *Real development work in ProjectKanban, captured November 21, 2026.*
