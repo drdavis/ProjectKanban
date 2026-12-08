@@ -246,8 +246,8 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
         <div className="workspace-commands" aria-label="Product actions">
             <Button variant="ghost" disabled={busy || !!preview} aria-label="Refresh board" onClick={() => void run(async () => setSnapshot(await request<Snapshot>(selected)))}><RefreshCw size={16}/></Button>
             {!collaboratorView && <Button variant="outline" onClick={() => setPanel("settings")}>Configure</Button>}
-            {!taskMode && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
-              if (!preview) setSnapshot(await request<Snapshot>(product.id));
+            {!taskMode && <Button variant="outline" disabled={busy} onClick={() => preview ? setPanel("team") : void run(async () => {
+              setSnapshot(await request<Snapshot>(product.id));
               setPanel("team");
             })}>Team work</Button>}
             {!preview && <Button variant="outline" onClick={()=>setPanel("work")}>My Work</Button>}
