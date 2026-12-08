@@ -7,6 +7,7 @@ import {workFields} from "../lib/collaboration";
 import {CardTemplate} from "./card-template";
 import { ProductPlanning } from "./product-planning";
 import { Integrations } from "./integrations";
+import { TeamWork } from "./team-work";
 import { MyWork } from "./my-work";
 import { WorkDetails } from "./work-details";
 import { TaskForm } from "./task-form";
@@ -51,7 +52,7 @@ export type Snapshot = {
   roadmapVersions: Array<typeof activity.$inferSelect>;
 };
 
-type Panel = "work" | "csv" | "product" | "settings" | "import" | "card" | "ai" | "history" | "portfolio" | "planning" | "provider" | "members" | "mcp";
+type Panel = "team" | "work" | "csv" | "product" | "settings" | "import" | "card" | "ai" | "history" | "portfolio" | "planning" | "provider" | "members" | "mcp";
 const candidates = Object.keys(sampleProducts) as (keyof typeof sampleProducts)[];
 
 async function request<T>(productId?: string, command?: z.input<typeof mutation>, providerSelection?: string): Promise<T> {
@@ -245,6 +246,10 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
         <div className="workspace-commands" aria-label="Product actions">
             <Button variant="ghost" disabled={busy || !!preview} aria-label="Refresh board" onClick={() => void run(async () => setSnapshot(await request<Snapshot>(selected)))}><RefreshCw size={16}/></Button>
             {!collaboratorView && <Button variant="outline" onClick={() => setPanel("settings")}>Configure</Button>}
+            {!taskMode && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+              if (!preview) setSnapshot(await request<Snapshot>(product.id));
+              setPanel("team");
+            })}>Team work</Button>}
             {!preview && <Button variant="outline" onClick={()=>setPanel("work")}>My Work</Button>}
             {!preview && !collaboratorView && <Button variant="outline" onClick={() => setPanel("portfolio")}>Portfolio</Button>}
             <Button variant="outline" onClick={() => setPanel("history")}>Activity</Button>
@@ -305,7 +310,7 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
           <Button variant="outline" onClick={() => setPanel("import")}>Add sample products</Button>
         </div></>}</div>}
     </main>
-    {panel && <Sheet key={panel} title={{work:"My Work",csv: "Import CSV", product: "New product", settings: taskMode?"Configure task board":"Configure product", import: "Add sample products", card: taskMode?(card?"Edit task":"New task"):(card ? "Edit card" : "New card"), ai: "AI planner", history: "Activity", portfolio: "Portfolio", planning: "Plan product", provider: "AI Provider", members: "Board access", mcp: "MCP access"}[panel]} close={() => {if (!busy) {setPanel(undefined); setError("");}}}>
+    {panel && <Sheet key={panel} title={{team:"Team work",work:"My Work",csv: "Import CSV", product: "New product", settings: taskMode?"Configure task board":"Configure product", import: "Add sample products", card: taskMode?(card?"Edit task":"New task"):(card ? "Edit card" : "New card"), ai: "AI planner", history: "Activity", portfolio: "Portfolio", planning: "Plan product", provider: "AI Provider", members: "Board access", mcp: "MCP access"}[panel]} close={() => {if (!busy) {setPanel(undefined); setError("");}}}>
       {error && <p className="error" role="alert">{error}</p>}
       {(panel === "product" || (panel === "settings" && isOwner)) && <form onSubmit={(event) => {
         const values = form(event);
@@ -320,6 +325,7 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
         <p className="muted">Nothing is sent when you save this setting. AI proposals require a configured provider and an explicit request. Codex and Claude MCP access is configured separately.</p>
         <Button type="submit" disabled={busy || !!preview}>Save product</Button>
       </form>}
+      {panel === "team" && product && snapshot && <TeamWork snapshot={snapshot} preview={!!preview} open={card => openCard(card.status, card)}/>}
       {panel === "work" && <MyWork open={(productId,cardId)=>{void run(async()=>{const next=await request<Snapshot>(productId);setSelected(productId);setSnapshot(next);const found=next.cards.find(c=>c.id===cardId);if(found){setCard(found);setKind(found.kind as Kind);setInitialStatus(found.status);setPanel("card");}});}}/>}
       {panel === "csv" && product && isOwner && !preview && <CsvImport productId={product.id} revision={product.revision} onImported={async()=>setSnapshot(await request<Snapshot>(product.id))}/>}
       {panel === "settings" && product && <section className="history">
