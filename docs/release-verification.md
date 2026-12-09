@@ -8,7 +8,7 @@ Run the non-mutating public HTTP checks against the default deployment:
 npm run test:http
 ```
 
-To check another deployment, override the base URL:
+To target an explicit deployment URL, set `PROJECTKANBAN_BASE_URL`:
 
 ```sh
 PROJECTKANBAN_BASE_URL=https://pk.d3dm.com npm run test:http
