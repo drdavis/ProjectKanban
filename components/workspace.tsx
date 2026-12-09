@@ -13,6 +13,7 @@ import { WorkDetails } from "./work-details";
 import { TaskForm } from "./task-form";
 import { CsvImport } from "./csv-import";
 import { phaseTint } from "../lib/phase-colors";
+import { optimisticCardMove } from "../lib/card-order";
 import { defaultQualityPolicy, type QualityPolicy } from "../lib/quality-policy";
 import { CardAttachments } from "./card-attachments";
 import { CardBrief, structuredExecution } from "./card-brief";
@@ -201,6 +202,20 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
     setPanel("card");
   }
 
+  async function moveCard(card: Card, status: string, beforeId: string | null) {
+    if (!product || !snapshot) return;
+    const previous = snapshot;
+    setSnapshot({...previous, cards: optimisticCardMove(previous.cards, card.id, status, beforeId)});
+    try {
+      await request(undefined, {action: "card.move", productId: product.id, revision: product.revision, cardId: card.id, status, beforeId});
+      const refreshed = await request<Snapshot>(product.id);
+      setSnapshot((current) => current?.product.id === product.id ? refreshed : current);
+    } catch (error) {
+      setSnapshot((current) => current?.product.id === product.id ? previous : current);
+      throw error;
+    }
+  }
+
   function drag({active, over}: DragEndEvent) {
     if (!product || !over || active.id === over.id) return;
     const status = over.data.current?.status;
@@ -211,7 +226,11 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
     if (moving && destination && moving.status === status && moving.position < destination.position) {
       beforeId = snapshot?.cards.find((item) => item.kind === moving.kind && item.status === status && item.position > destination.position)?.id ?? null;
     }
-    save({action: "card.move", productId: product.id, revision: product.revision, cardId: String(active.id), status, beforeId}, false);
+    if (!moving) return;
+    void run(async () => {
+      await moveCard(moving, status, beforeId);
+      setSaveNotice("Changes saved.");
+    });
   }
 
   function form(event: FormEvent<HTMLFormElement>) {
@@ -259,7 +278,7 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
             {isOwner && <Button variant="outline" onClick={() => {setPrompt(""); setIncludeRoadmap(false); setCardIds([]); setPlannerConnection(undefined); setPanel("ai");}}><Sparkles size={16}/> AI planner{selectedProposals.length > 0 && " · " + selectedProposals.length}</Button>}
         </div>
         {taskMode?<TaskWorkspace key={product.id} cards={snapshot!.cards.filter(c=>c.kind==='development')} config={taskConfig} productId={product.id} userId={userId??product.owner} preview={!!preview} canEdit={canEdit} busy={busy} open={(c,status)=>openCard(c?.status??status??'Backlog',c)}
-          move={async(c,status)=>{await request(undefined,{action:'card.move',productId:product.id,revision:product.revision,cardId:c.id,status,beforeId:null});setSnapshot(await request<Snapshot>(product.id));}}
+          move={(c,status)=>moveCard(c,status,null)}
           assign={async(c,assigneeId)=>{const r=await fetch('/api/collaboration',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'work',productId:product.id,revision:product.revision,requestId:crypto.randomUUID(),cardId:c.id,fields:{...workFields.parse(c.execution?.work??{}),assigneeId:assigneeId||null}})});const d=await r.json();if(!r.ok)throw new Error(d.error);setSnapshot(await request<Snapshot>(product.id));}}
           quickAdd={async(title,client,agency)=>{await request(undefined,{action:'card.save',productId:product.id,revision:product.revision,fields:{kind:'development',status:'Backlog',title,execution:{work:{client,agency}}}});setSnapshot(await request<Snapshot>(product.id));}}
           classify={async(ids,client,agency)=>{const r=await fetch('/api/collaboration',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'classify',productId:product.id,revision:product.revision,requestId:crypto.randomUUID(),cardIds:ids,client,agency})});const d=await r.json();if(!r.ok)throw new Error(d.error);setSnapshot(await request<Snapshot>(product.id));}}
