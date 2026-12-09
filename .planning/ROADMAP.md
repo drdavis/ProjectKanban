@@ -53,7 +53,7 @@ Acceptance:
 
 Outcome: The application can verify a signed entitlement and count community usage correctly without contacting a billing provider.
 
-1. Approve the security ADR for key handling, signature algorithm, validation cadence, grace, revocation, and recovery.
+1. Review and approve the [proposed entitlement security ADR](../docs/adr/0001-entitlement-security.md) for key handling, signature algorithm, validation cadence, grace, revocation, and recovery.
 2. Introduce typed human, agent, service, webhook, and MCP actor classifications.
 3. Implement entitlement parsing, signature verification, deployment binding, expiry/grace state, and safe failure modes.
 4. Implement active-human counting with owner inclusion and agent exclusion.
