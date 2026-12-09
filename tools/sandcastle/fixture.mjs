@@ -69,6 +69,7 @@ try {
       if /usr/bin/printenv PROJECTKANBAN_FIXTURE_HOST_CANARY >/dev/null; then exit 90; fi
       if cat ${quote(canary)} >/dev/null 2>&1; then exit 91; fi
       if (printf 'changed' > ${quote(canary)}) 2>/dev/null; then exit 92; fi
+      /usr/bin/curl --version >/dev/null
       if /usr/bin/curl --noproxy '*' --max-time 2 -fsS ${quote(url)} >/dev/null 2>&1; then exit 93; fi
       printf 'reviewable change\\n' > fixture.txt
       git add fixture.txt
