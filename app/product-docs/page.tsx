@@ -1,4 +1,5 @@
 import type {Metadata} from "next";
+import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 
@@ -16,12 +17,15 @@ const documents = [
   content: readFileSync(join(process.cwd(), ".planning", document.path), "utf8"),
 }));
 
+const docsRevision = createHash("sha256").update(JSON.stringify(documents)).digest("hex").slice(0, 12);
+
 export default function ProductDocs() {
   return <main className="product-docs">
     <header>
       <a href="/">← ProjectKanban</a>
       <p className="auth-eyebrow">Version-controlled product record</p>
       <h1>Product docs</h1>
+      <p className="product-doc-source">Document revision <code>{docsRevision}</code></p>
       <p>These checked-in records describe approved requirements and delivery status. Documentation is not proof that a requirement is implemented or verified.</p>
       <nav aria-label="Product documents">{documents.map((document) => <a key={document.id} href={`#${document.id}`}>{document.label}</a>)}</nav>
     </header>

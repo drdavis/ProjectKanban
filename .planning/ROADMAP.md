@@ -11,7 +11,7 @@ Status date: December 9, 2026
 | Sign-in and recovery | Partial | Error handling and session routing exist; a current valid-account browser journey is still required. |
 | Card operations | Partial | Database mutation, revision, authorization, claim, duplicate, and completion tests pass; signed-in browser acceptance remains open. |
 | Drag and drop | Defective | Persistence exists, but successful moves do not render optimistically and visibly return to the old position while saving; rejected transitions require clearer rollback feedback. |
-| MCP `collaborate` schema | Complete in source | Commit `f639d8e` adds the object-root schema and a regression test; the connected ProjectKanban MCP product binding is currently misconfigured and resolves to LinkKonsole. |
+| MCP `collaborate` schema | Complete in source | Commit `f639d8e` adds the object-root schema and a regression test. On December 9, the refreshed connection resolved to ProjectKanban, card reads succeeded, and `collaborate` recorded PR evidence on the board. |
 | Round 10 licensing, pricing, margins, and entitlements | Missing before this roadmap | Requirements are approved; production enforcement and legal text do not exist. |
 | Version-controlled product records | Partial | Existing delivery documentation exists; the Round 10 PRD, decision log, roadmap, and in-product view are the first delivery slice. |
 
@@ -24,7 +24,7 @@ Outcome: A signed-in user can load the app, move and edit cards, and understand 
 1. Reproduce valid and rejected moves with an authenticated owner/editor account.
 2. Add optimistic drag state and deterministic rollback with an error message.
 3. Verify card create, edit, reorder, transition, reopen, duplicate, and reload behavior in production.
-4. Reconnect the ProjectKanban MCP credential to the ProjectKanban product and run the live `collaborate` and card-operation suite.
+4. Use the verified ProjectKanban MCP connection to run the remaining live card-operation and client compatibility checks.
 
 Acceptance:
 
@@ -46,6 +46,7 @@ Acceptance:
 
 - Repository and production build include the three current records.
 - The app displays their exact checked-in content without executing embedded HTML.
+- A visible document revision identifies the checked-in content rendered in that build.
 - The page identifies documentation as requirements, not completed implementation.
 
 ### Phase 22 — Entitlement foundation

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {test} from "node:test";
+import {build} from "esbuild";
+import {renderToStaticMarkup} from "react-dom/server";
 
 const files = ["PRD.md", "DECISIONS.md", "ROADMAP.md"];
 
@@ -30,4 +32,24 @@ test("public and signed-in entry points link to Product docs", async () => {
   ]);
   assert.match(welcome, /href="\/product-docs"/);
   assert.match(workspace, /href="\/product-docs"/);
+});
+
+test("the rendered page identifies its document revision outside the document text", async () => {
+  const { outputFiles } = await build({
+    entryPoints: ["app/product-docs/page.tsx"],
+    bundle: true,
+    format: "cjs",
+    platform: "node",
+    jsx: "automatic",
+    packages: "external",
+    write: false,
+  });
+  const {createRequire} = await import("node:module");
+  const compiled = {exports: {}};
+  new Function("module", "require", outputFiles[0].text)(compiled, createRequire(import.meta.url));
+  const markup = renderToStaticMarkup(compiled.exports.default());
+  const header = markup.match(/<header>[\s\S]*?<\/header>/)?.[0];
+  assert.ok(header, "Product docs has a header");
+  assert.match(header, /Document revision <code>[0-9a-f]{12}<\/code>/);
+  for (const file of files) assert.ok(markup.includes(`.planning/${file}`));
 });
