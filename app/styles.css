@@ -273,7 +273,7 @@ input,select,textarea {background:var(--surface);}
 .auth-card .auth-help { font-size:12px; margin:0; }
 .auth-card .auth-error,.auth-card [role=alert] { color:#8d302a; background:#fff3ef; border:1px solid #f0d1c7; padding:12px; border-radius:10px; font-size:13px; }
 .auth-card .auth-notice,.auth-card [role=status] { color:#27563a; background:#f0f7f1; padding:12px; border-radius:10px; font-size:13px; }
-.auth-preview { display:block; text-align:center; font-size:12px; margin-top:28px; }
+.auth-links { display:flex; justify-content:center; flex-wrap:wrap; gap:8px 18px; text-align:center; font-size:12px; margin-top:28px; }
 .auth-footnote { color:#728276; font-size:12px; margin-top:24px; }
 @media(max-width:520px) { .auth-page { justify-content:flex-start; padding:28px 14px; } .auth-card { padding:26px 22px; } }
 
@@ -285,3 +285,19 @@ input,select,textarea {background:var(--surface);}
 .account-summary { display:grid; gap:5px; font-size:12px; line-height:1.5; padding:12px 0; }
 .account-summary strong { overflow-wrap:anywhere; font-size:13px; }
 .save-notice { padding:10px 14px; border-radius:8px; color:#27563a; background:#edf5ef; font-size:13px; }
+.sidebar-docs-link { width:100%; padding:7px 12px; color:var(--muted); text-decoration:none; font-weight:550; }
+.sidebar-docs-link:hover { color:var(--accent); }
+
+/* Static, safe rendering of the checked-in product record. */
+.product-docs { width:min(100% - 32px, 980px); margin:0 auto; padding:56px 0 100px; color:#24352f; }
+.product-docs > header { padding:0 0 30px; border-bottom:1px solid #d9e0dc; }
+.product-docs > header > a { color:#2f6852; text-decoration:none; font-weight:650; }
+.product-docs h1 { margin:12px 0; font-size:42px; }
+.product-docs h2 { margin:0; font-size:24px; }
+.product-docs header p { max-width:720px; line-height:1.7; color:#56665f; }
+.product-docs nav { display:flex; flex-wrap:wrap; gap:8px; margin-top:22px; }
+.product-docs nav a { padding:8px 12px; border:1px solid #cddbd3; border-radius:999px; color:#315e4c; text-decoration:none; background:#f7faf8; }
+.product-docs section { scroll-margin-top:20px; padding:34px 0; border-bottom:1px solid #d9e0dc; }
+.product-doc-source { margin:7px 0 18px; color:#6b7872; font-size:12px; }
+.product-docs pre { margin:0; padding:24px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid #d8e1dc; border-radius:16px; background:#fbfcfa; color:#263b33; font:14px/1.7 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; }
+@media(max-width:600px) { .product-docs { width:min(100% - 24px, 980px); padding-top:28px; } .product-docs h1 { font-size:34px; } .product-docs pre { padding:16px; } }

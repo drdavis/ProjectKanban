@@ -44,6 +44,7 @@ Each tool needs its own configured access. The shared record is the saved roadma
 
 ## Start here
 
+- **Review product direction:** [Version-controlled product requirements, decisions, and roadmap](.planning/PRD.md) and the in-app **Product docs** page.
 - **Host it for your tools:** [Central deployment and multi-computer setup](docs/central-deployment.md).
 - **Connect Codex or Claude Code:** [MCP setup and troubleshooting](docs/mcp.md).
 - **Define how agents should work:** [Planning, handoffs, and verification](docs/agent-workflow.md).
@@ -114,6 +115,8 @@ Repo-local workflows live in `skills/`. Use `projectkanban-design` for UI work, 
 ## Agent workflow
 
 Connect a product, then copy the opt-in workflow from **MCP access → Add agent workflow guidance** into the coding project’s instructions. [Workflow, structured cards and bug reporting](docs/agent-workflow.md) explains activation, quality checks and MCP updates. Connecting MCP alone does not install skills or run background work.
+
+For isolated multi-agent development, see the [Sandcastle orchestration pilot](docs/orchestration.md). ProjectKanban remains the planning and evidence record; GitHub remains the code and pull-request record.
 
 ## Planning and tracking work
 
