@@ -1,5 +1,21 @@
 # Release verification — November 15, 2026
 
+## Public HTTP smoke checks
+
+Run the non-mutating public HTTP checks against the default deployment:
+
+```sh
+npm run test:http
+```
+
+To target an explicit deployment URL, set `PROJECTKANBAN_BASE_URL`:
+
+```sh
+PROJECTKANBAN_BASE_URL=https://pk.d3dm.com npm run test:http
+```
+
+The script checks public pages and expected unauthenticated or rejected API and MCP responses; it does not create accounts or modify board data. Signed-in browser verification and authenticated MCP acceptance are separate checks and are not covered by this command.
+
 ## Executed
 
 - 29 local automated tests passed, including parsed MCP partial-update preservation and completed-to-open verification invalidation.
