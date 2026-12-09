@@ -13,7 +13,7 @@ import { WorkDetails } from "./work-details";
 import { TaskForm } from "./task-form";
 import { CsvImport } from "./csv-import";
 import { phaseTint } from "../lib/phase-colors";
-import { optimisticCardMove } from "../lib/card-order";
+import { optimisticCardMove, saveCardMove } from "../lib/card-order";
 import { defaultQualityPolicy, type QualityPolicy } from "../lib/quality-policy";
 import { CardAttachments } from "./card-attachments";
 import { CardBrief, structuredExecution } from "./card-brief";
@@ -206,14 +206,14 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
     if (!product || !snapshot) return;
     const previous = snapshot;
     setSnapshot({...previous, cards: optimisticCardMove(previous.cards, card.id, status, beforeId)});
-    try {
-      await request(undefined, {action: "card.move", productId: product.id, revision: product.revision, cardId: card.id, status, beforeId});
-      const refreshed = await request<Snapshot>(product.id);
-      setSnapshot((current) => current?.product.id === product.id ? refreshed : current);
-    } catch (error) {
-      setSnapshot((current) => current?.product.id === product.id ? previous : current);
-      throw error;
-    }
+    const refreshed = await saveCardMove(
+      () => request(undefined, {action: "card.move", productId: product.id, revision: product.revision, cardId: card.id, status, beforeId}),
+      () => request<Snapshot>(product.id),
+      () => setSnapshot((current) => current?.product.id === product.id ? previous : current),
+    );
+    if (!refreshed) return "Card moved. Refresh the board to load the latest changes.";
+    setSnapshot((current) => current?.product.id === product.id ? refreshed : current);
+    return "Changes saved.";
   }
 
   function drag({active, over}: DragEndEvent) {
@@ -228,8 +228,7 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
     }
     if (!moving) return;
     void run(async () => {
-      await moveCard(moving, status, beforeId);
-      setSaveNotice("Changes saved.");
+      setSaveNotice(await moveCard(moving, status, beforeId) ?? "");
     });
   }
 

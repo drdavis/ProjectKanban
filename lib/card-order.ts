@@ -29,3 +29,19 @@ export function optimisticCardMove<Card extends OrderedCard>(cards: Card[], card
   remaining.splice(insertionIndex, 0, moved);
   return remaining;
 }
+
+export async function saveCardMove<Snapshot>(
+  save: () => Promise<unknown>,
+  refresh: () => Promise<Snapshot>,
+  rollback: () => void,
+): Promise<Snapshot | undefined> {
+  try {
+    await save();
+  } catch (error) {
+    rollback();
+    throw error;
+  }
+
+  // A refresh failure cannot undo a write the server already confirmed.
+  return refresh().catch(() => undefined);
+}

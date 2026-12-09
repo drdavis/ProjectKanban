@@ -16,7 +16,7 @@ function TaskColumn({status,label,children}:{status:string;label:string;children
  const drop=useDroppable({id:status});
  return <section ref={drop.setNodeRef} className={'column'+(drop.isOver?' task-drop-active':'')} aria-label={label+' column'}><h3>{label}</h3>{children}</section>;
 }
-export function TaskWorkspace({cards,config,productId,userId,canEdit,busy,open,move,assign,quickAdd,bulk,classify,preview}:{cards:Card[];config:TaskBoard;productId:string;userId:string;canEdit:boolean;busy:boolean;preview:boolean;open:(card?:Card,status?:string)=>void;move:(card:Card,status:string)=>Promise<void>;assign:(card:Card,assigneeId:string)=>Promise<void>;quickAdd:(title:string,client:string,agency:string)=>Promise<void>;classify:(ids:string[],client:string,agency:string)=>Promise<void>;bulk:(ids:string[],status:string)=>Promise<void>}){
+export function TaskWorkspace({cards,config,productId,userId,canEdit,busy,open,move,assign,quickAdd,bulk,classify,preview}:{cards:Card[];config:TaskBoard;productId:string;userId:string;canEdit:boolean;busy:boolean;preview:boolean;open:(card?:Card,status?:string)=>void;move:(card:Card,status:string)=>Promise<string|undefined>;assign:(card:Card,assigneeId:string)=>Promise<void>;quickAdd:(title:string,client:string,agency:string)=>Promise<void>;classify:(ids:string[],client:string,agency:string)=>Promise<void>;bulk:(ids:string[],status:string)=>Promise<void>}){
  const [client,setClient]=useState(''),[agency,setAgency]=useState(''),[query,setQuery]=useState(''),[view,setView]=useState(config.defaultView),[showDone,setShowDone]=useState(false),[loaded,setLoaded]=useState(false),[ids,setIds]=useState<string[]>([]),[status,setStatus]=useState('Backlog'),[batchClient,setBatchClient]=useState(''),[batchAgency,setBatchAgency]=useState(''),[title,setTitle]=useState(''),[error,setError]=useState('');
  const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:6}}),useSensor(KeyboardSensor));
  const [notice,setNotice]=useState('');
@@ -31,7 +31,21 @@ export function TaskWorkspace({cards,config,productId,userId,canEdit,busy,open,m
  const agencies=[...new Set(cards.map(c=>c.execution?.work?.agency??'').filter(Boolean))].sort();
  const clients=[...new Set(cards.filter(c=>!agency||c.execution?.work?.agency===agency).map(c=>c.execution?.work?.client??'').filter(Boolean))].sort();
  const visible=cards.filter(c=>(showDone||!['Done','Closed'].includes(c.status))&&(!client||c.execution?.work?.client===client)&&(!agency||c.execution?.work?.agency===agency)&&[c.title,c.description,c.responsible,c.execution?.work?.client,c.execution?.work?.agency].join(' ').toLowerCase().includes(query.toLowerCase()));
- async function act(fn:()=>Promise<void>){if(lock.current)return;lock.current=true;setSaving(true);setError('');setNotice('');try{await fn();setNotice('Changes saved.');}catch(e){setError(e instanceof Error?e.message:'Could not save.');}finally{lock.current=false;setSaving(false);}}
+ async function act(fn:()=>Promise<void|string>){
+  if(lock.current)return;
+  lock.current=true;
+  setSaving(true);
+  setError('');
+  setNotice('');
+  try {
+   setNotice((await fn())??'Changes saved.');
+  } catch(error) {
+   setError(error instanceof Error?error.message:'Could not save.');
+  } finally {
+   lock.current=false;
+   setSaving(false);
+  }
+ }
  const row=(c:Card)=><article className={view==='status'?'task-row task-card':'task-row'} key={c.id}>
  {canEdit&&<input type="checkbox" aria-label={'Select '+c.title} checked={ids.includes(c.id)} onChange={e=>setIds(current=>e.target.checked?[...current,c.id]:current.filter(id=>id!==c.id))}/>}
  <div className="task-row-title"><button onClick={()=>open(c)}>{c.title}</button><small>{c.execution?.work?.client||'No '+config.clientLabel.toLowerCase()}{config.showAgency&&c.execution?.work?.agency?' · '+c.execution.work.agency:''}{c.execution?.work?.dueDate?' · Due '+c.execution.work.dueDate:''}</small></div>
