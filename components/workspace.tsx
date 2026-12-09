@@ -135,7 +135,6 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
   const [loading, setLoading] = useState(true);
   const locked = useRef(false);
   const catalogLoaded = useRef(false);
-  const urlProduct = useRef<string>();
   const product = snapshot?.product.id === selected ? snapshot.product : undefined;
   const taskConfig=snapshot?.policy?.taskBoard??defaultTaskBoard;
   const taskMode = snapshot?.policy?.workType === "tasks";
@@ -148,23 +147,24 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
 
   useEffect(()=>{if(selected&&!preview)try{localStorage.setItem("projectkanban:selected:"+userId,selected);}catch{}},[selected,userId,preview]);
   useEffect(() => {
-    if (!selected || preview) return;
-    window.history.replaceState(window.history.state, "", workspaceProductUrl(window.location.href, selected));
-  }, [selected, preview]);
+    if (preview || loading || !catalogLoaded.current) return;
+    const {href, pathname, search, hash} = window.location;
+    const nextUrl = workspaceProductUrl(href, selected);
+    if (nextUrl !== pathname + search + hash) window.history.replaceState(null, "", nextUrl);
+  }, [loading, selected, preview]);
   const loadCatalog = useCallback(async () => {
     const items = await request<Product[]>();
     setCatalog(items);
-    const initial = !catalogLoaded.current;
+    if (catalogLoaded.current) {
+      setSelected((current) => selectRefreshedWorkspaceProduct(items, current));
+      return;
+    }
     catalogLoaded.current = true;
+    const requested = new URL(window.location.href).searchParams.get("product") ?? "";
     let saved = "";
     try { saved = localStorage.getItem("projectkanban:selected:" + userId) ?? ""; } catch {}
-    if (urlProduct.current === undefined) urlProduct.current = new URL(window.location.href).searchParams.get("product") ?? "";
-    setSelected((current) => {
-      return initial
-        ? selectInitialWorkspaceProduct(items, urlProduct.current ?? "", saved)
-        : selectRefreshedWorkspaceProduct(items, current);
-    });
-  }, []);
+    setSelected(selectInitialWorkspaceProduct(items, requested, saved));
+  }, [userId]);
 
   useEffect(() => {
     if (preview) return;

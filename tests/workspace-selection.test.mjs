@@ -41,4 +41,5 @@ test("product URL updates preserve unrelated parameters and the fragment", () =>
     "/workspace?view=mine&product=linked#activity",
   );
   assert.equal(workspaceProductUrl("https://example.test/?signedOut=1#top", "linked"), "/?signedOut=1&product=linked#top");
+  assert.equal(workspaceProductUrl("https://example.test/?product=missing&view=mine#activity", ""), "/?view=mine#activity");
 });
