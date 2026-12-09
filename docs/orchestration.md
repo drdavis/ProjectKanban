@@ -61,4 +61,14 @@ The upstream `parallel-planner-with-review` template plans ready issues, runs on
 
 ## Adoption gate
 
-Do not install the runner merely because this document selects it. The first orchestration pull request should pin the dependency, add the adapted configuration, demonstrate one harmless fixture task in an isolated sandbox, and record the exact credentials and filesystem boundaries observed. Roll back by removing the development dependency and `.sandcastle` configuration; application behavior and data must remain unchanged.
+The first pilot slice uses [Sandcastle 0.19.0](https://github.com/mattpocock/sandcastle/releases/tag/v0.19.0) as a development-only package under `tools/sandcastle`. Run the offline fixture on macOS with Node 24 or newer:
+
+```sh
+npm --prefix tools/sandcastle ci --ignore-scripts
+env -i PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" HOME=/var/empty \
+  npm --prefix tools/sandcastle test
+```
+
+The fixture uses a temporary Git repository with no remote. It runs deterministic implementer and reviewer commands through Sandcastle's named-branch strategy and macOS Seatbelt with IP networking disabled. It verifies that a change stays on its branch, a failed worker leaves a local handoff, and the base branch stays at its original commit. It checks that the worker cannot read or change a file outside its worktree, inherit a dummy host environment variable, or reach a host loopback listener. Failed fixture checks preserve the scratch repository for inspection.
+
+The fixture uses no account credentials. Seatbelt grants Git access to the scratch repository's shared Git metadata and exposes its standard system read paths. Its native sandbox does not guarantee isolation from the macOS Keychain. Use a disposable clone and a sandbox that can keep credentials outside the worker and restrict outbound traffic to the model endpoints. Verify those boundaries with each CLI version used for a live pilot. Keep GitHub and ProjectKanban credentials with the coordinator and review every patch before opening or merging a pull request. [Sandcastle sandbox isolation](https://www.aihero.dev/sandcastle/kinds-of-sandbox)
