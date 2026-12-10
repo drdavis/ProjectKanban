@@ -60,7 +60,7 @@ export async function reconcileInstallationSeatReport(
       .for("update");
 
     if (initialized.length > 0 || stored.observedAt.getTime() < observedAt.getTime()) {
-      const {identities} = projectInstallationSeatReport({...report, observedAt});
+      const {identities} = projectInstallationSeatReport({installationId, observedAt, memberships});
 
       await tx.delete(entitlementSeats)
         .where(eq(entitlementSeats.installationId, installationId));

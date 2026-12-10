@@ -4,6 +4,7 @@ import {after, before, test} from "node:test";
 import {PGlite} from "@electric-sql/pglite";
 import {drizzle} from "drizzle-orm/pglite";
 import {eq} from "drizzle-orm";
+import {run} from "../scripts/report-entitlement-seats.mjs";
 import {readEntitlementRoster} from "../lib/entitlement-roster.ts";
 import {projectInstallationSeatReport, reconcileInstallationSeatReport} from "../lib/entitlement-seat-ledger.ts";
 import {entitlementInstallationReports, entitlementSeats} from "../lib/entitlement-seat-schema.ts";
@@ -30,7 +31,7 @@ before(async () => {
       ('owner','owner@example.test',true,false),
       ('editor','editor@example.test',true,false),
       ('viewer','viewer@example.test',true,false),
-      ('bootstrap','bootstrap@example.test',true,false),
+      ('bootstrap','Bootstrap@Example.Test',true,false),
       ('banned','banned@example.test',true,true),
       ('unverified','unverified@example.test',false,false),
       ('duplicate','duplicate@example.test',true,false),
@@ -98,4 +99,10 @@ test("a missing auth source fails before report tables change", async () => {
     assert.equal(result.rows[0].count, 0);
   } finally { await broken.close(); }
   assert.equal((await db.select().from(entitlementInstallationReports).where(eq(entitlementInstallationReports.installationId, "untouched"))).length, 0);
+});
+
+test("the CLI rejects ambiguous flags before opening a database connection", async () => {
+  const env = {DATABASE_URL: "this URL must never be opened"};
+  await assert.rejects(run(["--installation-id", "test", "--persist", "--dry-run"], env), /Usage:/);
+  await assert.rejects(run(["--installation-id", "test", "--dryrun"], env), /Usage:/);
 });
