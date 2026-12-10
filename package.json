@@ -10,6 +10,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "test": "node --test tests/*.test.mjs",
+    "check:pricing": "node scripts/check-pricing.mjs",
     "test:mcp": "node scripts/verify-mcp.mjs",
     "test:http": "node scripts/verify-http.mjs"
   },
