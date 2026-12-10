@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { database } from "./db";
 import { products, productMembers } from "./schema";
 import { emailIsAllowed } from "./access-policy";
+import { humanPrincipal } from "./principals";
 
 export function neonAuth() {
   const baseUrl = process.env.NEON_AUTH_BASE_URL;
@@ -31,5 +32,5 @@ export async function workspaceSession() {
 
 export async function auth() {
   const {userId} = await workspaceSession();
-  return {userId};
+  return {userId, principal: userId ? humanPrincipal(userId) : null};
 }

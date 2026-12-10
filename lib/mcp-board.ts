@@ -12,6 +12,7 @@ import { database } from "./db";
 import { handleMcpRequest, type McpWriters } from "./mcp-protocol";
 import { activity, cards, products, productMembers } from "./schema";
 import { workflowVersion } from "./agent-workflow";
+import { agentPrincipal } from "./principals";
 
 type Transaction = Parameters<Parameters<ReturnType<typeof database>["transaction"]>[0]>[0];
 
@@ -20,7 +21,8 @@ export async function handleBoardMcp(request: Request, access: {productId: strin
   const db = database();
   const productScope = eq(cards.productId, access.productId);
   const owned = and(eq(products.id, access.productId), eq(products.owner, access.owner));
-  const actor = "MCP · " + (access.label??"Agent") + " · " + (access.tokenId??access.owner);
+  const principal = agentPrincipal({productId: access.productId, tokenId: access.tokenId, legacySubject: access.owner, label: access.label});
+  const actor = principal.auditLabel;
 
   async function transact(expectedRevision: number | undefined, requestId: string | undefined, payload: unknown,
     run: (tx: Transaction, product: typeof products.$inferSelect) => Promise<unknown>) {
