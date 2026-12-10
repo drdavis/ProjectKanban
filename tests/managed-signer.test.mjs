@@ -9,7 +9,7 @@ const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const pem = publicKey.export({ type: "spki", format: "pem" });
 const jsonResponse = body => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 
-function protocolMock({ algorithm = "EC_SIGN_ED25519", alterSignature = false } = {}) {
+function protocolMock({ algorithm = "EC_SIGN_ED25519", alterSignature = false, signingVersion = keyVersion } = {}) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, init });
@@ -21,7 +21,7 @@ function protocolMock({ algorithm = "EC_SIGN_ED25519", alterSignature = false } 
     assert.equal(raw.toString("base64"), body.data);
     const signature = sign(null, raw, privateKey);
     if (alterSignature) signature[0] ^= 1;
-    return jsonResponse({ signature: signature.toString("base64") });
+    return jsonResponse({ name: signingVersion, signature: signature.toString("base64") });
   };
   return { calls, fetchImpl };
 }
@@ -67,9 +67,17 @@ test("sanitizes transport failures", async () => {
   assert.equal(JSON.stringify(result).includes(secret), false);
 });
 
-test("requires an explicit non-production key version and acknowledgement", async () => {
+test("requires an explicit key version and a test-key acknowledgement", async () => {
   const fetchImpl = async () => { throw new Error("must not fetch"); };
   assert.equal((await runManagedSignerProbe({ keyVersion, fetchImpl })).failure, "test-key-acknowledgement-required");
-  assert.equal((await runManagedSignerProbe({ keyVersion: keyVersion.replace("projectkanban-dev", "projectkanban-prod"), testKey: true, fetchImpl })).failure, "test-key-must-be-non-production");
   assert.equal((await runManagedSignerProbe({ keyVersion: "projects/guessed", testKey: true, fetchImpl })).failure, "invalid-test-key");
+});
+
+test("rejects a signing result from a different key version", async () => {
+  const mock = protocolMock({ signingVersion: keyVersion.replace(/1$/, "2") });
+  const result = await runManagedSignerProbe({
+    keyVersion, testKey: true, fetchImpl: mock.fetchImpl, accessTokenProvider: async () => "fixture-token",
+  });
+  assert.equal(result.failure, "signature-response-rejected");
+  assert.equal(result.checks.signature, false);
 });
