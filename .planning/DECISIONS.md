@@ -76,11 +76,16 @@ Primary sources reviewed December 9, 2026:
 - Claude Code guide: https://github.com/mattpocock/sandcastle/blob/main/docs/guide/guide-claude-code.md
 - Parallel planner with review template: https://github.com/mattpocock/sandcastle/tree/main/src/templates/parallel-planner-with-review
 
+## Phase 22 — December 9, 2026
+
+Don Davis accepted [ADR 0001](../docs/adr/0001-entitlement-security.md) and approved starting typed principal classification. The Community limit covers four distinct verified humans with enabled application access per installation, including the owner. Agents, service accounts, and pending invitations consume zero seats. The ADR specifies signed Ed25519 leases, a 24-hour renewal target followed by up to seven additional days of offline grace, signed revocation, and Restricted mode with authorized reads and exports.
+
+Enforcement requires the ADR's verification evidence, including signer interoperability, trust-root custody, and emergency rebind. Final Community and commercial/OEM license terms still require separate review.
+
 ## Open decisions
 
 - Final Community License and commercial/OEM agreement text.
 - Plan names, billing cadence, included seats, and included AI credits for the $15/$49/$99 tiers.
-- Entitlement signing algorithm, validation cadence, offline-grace duration, revocation transport, and support override process.
-- Definition of an "active" human window for billing and license enforcement.
+- Entitlement signer integration, production key custody, and operational recovery procedures.
 - Billing provider and tax handling.
 - Sandcastle sandbox provider for the pilot and whether the first runner uses Codex or Claude Code as implementer.
