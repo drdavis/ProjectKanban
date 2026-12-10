@@ -65,3 +65,4 @@ export const mcpTokens = pgTable("mcp_tokens", {
 export { aiConnections } from "./provider-schema";
 
 export { productMembers } from "./member-schema";
+export { entitlementInstallationReports, entitlementSeats } from "./entitlement-seat-schema";

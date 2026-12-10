@@ -64,6 +64,13 @@
       "when": 1794754800000,
       "tag": "0008_mcp_roadmap_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796874454147,
+      "tag": "0009_entitlement_seat_ledger",
+      "breakpoints": true
     }
   ]
 }
