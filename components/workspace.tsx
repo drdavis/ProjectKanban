@@ -38,6 +38,7 @@ import { ReleaseReadiness } from "./release-readiness";
 import { Button } from "./ui/button";
 import { fetchPlannerConnection, ProviderSettings } from "./provider-settings";
 import { providerLabels, type PublicProviderConnection } from "../lib/provider-config";
+import { selectInitialWorkspaceProduct, selectRefreshedWorkspaceProduct, workspaceProductUrl } from "../lib/workspace-selection";
 
 type Product = typeof products.$inferSelect & {archived?:boolean};
 type Card = typeof cards.$inferSelect;
@@ -133,6 +134,7 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const locked = useRef(false);
+  const catalogLoaded = useRef(false);
   const product = snapshot?.product.id === selected ? snapshot.product : undefined;
   const taskConfig=snapshot?.policy?.taskBoard??defaultTaskBoard;
   const taskMode = snapshot?.policy?.workType === "tasks";
@@ -144,11 +146,25 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
   const sensors = useSensors(useSensor(PointerSensor, {activationConstraint: {distance: 5}}), useSensor(KeyboardSensor, {coordinateGetter: sortableKeyboardCoordinates}));
 
   useEffect(()=>{if(selected&&!preview)try{localStorage.setItem("projectkanban:selected:"+userId,selected);}catch{}},[selected,userId,preview]);
+  useEffect(() => {
+    if (preview || loading || !catalogLoaded.current) return;
+    const {href, pathname, search, hash} = window.location;
+    const nextUrl = workspaceProductUrl(href, selected);
+    if (nextUrl !== pathname + search + hash) window.history.replaceState(null, "", nextUrl);
+  }, [loading, selected, preview]);
   const loadCatalog = useCallback(async () => {
     const items = await request<Product[]>();
     setCatalog(items);
-    setSelected((current) => {let saved="";try{saved=localStorage.getItem("projectkanban:selected:"+userId)??"";}catch{}return items.some(i=>i.id===current)?current:items.some(i=>i.id===saved)?saved:items[0]?.id??"";});
-  }, []);
+    if (catalogLoaded.current) {
+      setSelected((current) => selectRefreshedWorkspaceProduct(items, current));
+      return;
+    }
+    catalogLoaded.current = true;
+    const requested = new URL(window.location.href).searchParams.get("product") ?? "";
+    let saved = "";
+    try { saved = localStorage.getItem("projectkanban:selected:" + userId) ?? ""; } catch {}
+    setSelected(selectInitialWorkspaceProduct(items, requested, saved));
+  }, [userId]);
 
   useEffect(() => {
     if (preview) return;
