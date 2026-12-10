@@ -1,20 +1,21 @@
 export type HumanPrincipal = {
-  role: "human";
+  kind: "human";
   provider: "neon-auth";
   subject: string;
+  emailVerified: boolean;
   auditLabel: string;
 };
 
 export type AgentPrincipal = {
-  role: "agent";
+  kind: "agent";
   provider: "mcp";
-  subject: string;
+  subject: string | null;
   productId: string;
   auditLabel: string;
 };
 
 export type ServicePrincipal = {
-  role: "service";
+  kind: "service";
   provider: "github" | "vercel";
   subject: string;
   productId: string;
@@ -23,23 +24,23 @@ export type ServicePrincipal = {
 
 export type Principal = HumanPrincipal | AgentPrincipal | ServicePrincipal;
 
-export function humanPrincipal(subject: string): HumanPrincipal {
-  return {role: "human", provider: "neon-auth", subject, auditLabel: subject};
+export function humanPrincipal(subject: string, emailVerified: boolean): HumanPrincipal {
+  return {kind: "human", provider: "neon-auth", subject, emailVerified, auditLabel: subject};
 }
 
 export function agentPrincipal(input: {
   productId: string;
   tokenId?: string;
-  legacySubject: string;
+  legacyAuditSubject: string;
   label?: string;
 }): AgentPrincipal {
-  const subject = input.tokenId ?? input.legacySubject;
+  const subject = input.tokenId ?? null;
   return {
-    role: "agent",
+    kind: "agent",
     provider: "mcp",
     subject,
     productId: input.productId,
-    auditLabel: "MCP · " + (input.label ?? "Agent") + " · " + subject,
+    auditLabel: "MCP · " + (input.label ?? "Agent") + " · " + (subject ?? input.legacyAuditSubject),
   };
 }
 
@@ -49,7 +50,7 @@ export function servicePrincipal(input: {
   productId: string;
 }): ServicePrincipal {
   return {
-    role: "service",
+    kind: "service",
     provider: input.provider,
     subject: input.integrationId,
     productId: input.productId,
@@ -58,7 +59,7 @@ export function servicePrincipal(input: {
 }
 
 export function humanSeatIdentity(principal: Principal | null | undefined) {
-  return principal?.role === "human"
+  return principal?.kind === "human" && principal.emailVerified
     ? {provider: principal.provider, subject: principal.subject}
     : null;
 }

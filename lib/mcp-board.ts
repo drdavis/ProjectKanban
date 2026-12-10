@@ -21,7 +21,7 @@ export async function handleBoardMcp(request: Request, access: {productId: strin
   const db = database();
   const productScope = eq(cards.productId, access.productId);
   const owned = and(eq(products.id, access.productId), eq(products.owner, access.owner));
-  const principal = agentPrincipal({productId: access.productId, tokenId: access.tokenId, legacySubject: access.owner, label: access.label});
+  const principal = agentPrincipal({productId: access.productId, tokenId: access.tokenId, legacyAuditSubject: access.owner, label: access.label});
   const actor = principal.auditLabel;
 
   async function transact(expectedRevision: number | undefined, requestId: string | undefined, payload: unknown,

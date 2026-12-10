@@ -31,6 +31,6 @@ export async function workspaceSession() {
 }
 
 export async function auth() {
-  const {userId} = await workspaceSession();
-  return {userId, principal: userId ? humanPrincipal(userId) : null};
+  const {userId, user} = await workspaceSession();
+  return {userId, principal: userId ? humanPrincipal(userId, user?.emailVerified === true) : null};
 }
