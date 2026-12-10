@@ -26,6 +26,19 @@ export type InstallationSeatReportResult = {
 
 type Database = ReturnType<typeof database>;
 
+export function projectInstallationSeatReport(report: InstallationSeatReport) {
+  const identities = new Map<string, {provider: string; subject: string; owner: boolean}>();
+  for (const membership of report.memberships) {
+    if (membership.enabled !== true || !ELIGIBLE_ROLES.has(membership.role)) continue;
+    const identity = humanSeatIdentity(membership.principal);
+    if (!identity) continue;
+    const key = `${identity.provider}\0${identity.subject}`;
+    const existing = identities.get(key);
+    identities.set(key, {...identity, owner: membership.role === "owner" || existing?.owner === true});
+  }
+  return {identities: [...identities.values()], count: identities.size, exceedsFour: identities.size > COMMUNITY_SEAT_LIMIT};
+}
+
 /** Replaces one installation's report with a newer, complete trusted snapshot. The caller must resolve verification and enabled access independently of product membership. */
 export async function reconcileInstallationSeatReport(
   db: Database,
@@ -47,20 +60,12 @@ export async function reconcileInstallationSeatReport(
       .for("update");
 
     if (initialized.length > 0 || stored.observedAt.getTime() < observedAt.getTime()) {
-      const identities = new Map<string, {provider: string; subject: string; owner: boolean}>();
-      for (const membership of memberships) {
-        if (membership.enabled !== true || !ELIGIBLE_ROLES.has(membership.role)) continue;
-        const identity = humanSeatIdentity(membership.principal);
-        if (!identity) continue;
-        const key = `${identity.provider}\0${identity.subject}`;
-        const existing = identities.get(key);
-        identities.set(key, {...identity, owner: membership.role === "owner" || existing?.owner === true});
-      }
+      const {identities} = projectInstallationSeatReport({installationId, observedAt, memberships});
 
       await tx.delete(entitlementSeats)
         .where(eq(entitlementSeats.installationId, installationId));
-      if (identities.size) {
-        await tx.insert(entitlementSeats).values([...identities.values()].map((identity) => ({
+      if (identities.length) {
+        await tx.insert(entitlementSeats).values(identities.map((identity) => ({
           installationId,
           ...identity,
         })));
