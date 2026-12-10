@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {validateAttachment,maxAttachmentBytes} from '../lib/attachment-files.ts';
 import {qualityPolicyFields,exceptionCanWaive} from '../lib/quality-policy.ts';
 import {qualityIssues,executionFields} from '../lib/card-quality.ts';
-import {publishedPlan} from '../lib/planning.ts';
+import {guidedPlanCards,publishedPlan} from '../lib/planning.ts';
 import {assignmentIsValid} from '../lib/roadmap.ts';
 
 test('attachments reject unsupported active content, fake images and oversized files',()=>{
@@ -42,6 +42,14 @@ test('published plans retain release assignments and test plans with legacy draf
   assert.equal(assignmentIsValid({releaseId:id,phase:'Not in release'},[{id,...plan.release}]),false);
   const legacy=publishedPlan.parse({requestId:id,roadmap:'Older draft',cards:[{title:'Old',description:'Old context',criteria:'Old criteria'}]});
   assert.equal(legacy.cards[0].testPlan,'');
+});
+test('guided plans require reviewed fields and preserve their trimmed brief',()=>{
+  const card={title:' Slice ',description:' Outcome ',criteria:' Scope ',testPlan:''};
+  assert.equal(guidedPlanCards('   ','Problem',[card]),null);
+  assert.equal(guidedPlanCards('Audience','   ',[card]),null);
+  assert.deepEqual(guidedPlanCards(' Audience ',' Problem ',[card])?.[0].brief,{
+    audience:'Audience',problem:'Problem',outcome:'Outcome',scope:'Scope',
+  });
 });
 
 import {plannerExecutionIsSafe} from '../lib/planner-safety.ts';

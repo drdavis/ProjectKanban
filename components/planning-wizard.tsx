@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { fetchPlannerConnection } from "./provider-settings";
 import { providerLabels, type PublicProviderConnection } from "../lib/provider-config";
-import { publishedPlan, type PublishedPlan, type PlannedCard } from "../lib/planning";
+import { guidedPlanCards, publishedPlan, type PublishedPlan, type PlannedCard } from "../lib/planning";
 import { Button } from "./ui/button";
 
 const stages = [
@@ -148,7 +148,12 @@ export function PlanningWizard({ownerId, productId, productName, roadmap, revisi
         setError("The roadmap has changed. Review the latest roadmap before publishing.");
         return;
       }
-      const result = publishedPlan.safeParse({requestId: crypto.randomUUID(), roadmap: roadmapText(draft), cards: draft.cards.map(card=>({...card,brief:{audience:draft.audience,problem:draft.problem,outcome:card.description,scope:card.criteria}})), ...(draft.mode === "release" ? {release:{name:draft.name,phases:draft.phases.split("\n").map(s=>s.trim()).filter(Boolean),milestones:draft.milestones.split("\n").map(s=>s.trim()).filter(Boolean)}} : {})});
+      const cards = guidedPlanCards(draft.audience, draft.problem, draft.cards);
+      if (!cards) {
+        setError("Review the audience and problem, and enter both before publishing.");
+        return;
+      }
+      const result = publishedPlan.safeParse({requestId: crypto.randomUUID(), roadmap: roadmapText(draft), cards, ...(draft.mode === "release" ? {release:{name:draft.name,phases:draft.phases.split("\n").map(s=>s.trim()).filter(Boolean),milestones:draft.milestones.split("\n").map(s=>s.trim()).filter(Boolean)}} : {})});
       if (!result.success) {
         setError("Check that all cards are complete and the resulting roadmap fits within 12,000 characters.");
         return;

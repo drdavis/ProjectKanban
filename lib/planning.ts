@@ -19,3 +19,18 @@ export const assistedPlan=z.object({
 });
 export type PublishedPlan = z.output<typeof publishedPlan>;
 export type PlannedCard = z.output<typeof plannedCard>;
+
+export function guidedPlanCards(audience: string, problem: string, cards: PlannedCard[]) {
+  const reviewedAudience = audience.trim();
+  const reviewedProblem = problem.trim();
+  if (!reviewedAudience || !reviewedProblem) return null;
+  return cards.map((card) => ({
+    ...card,
+    brief: {
+      audience: reviewedAudience,
+      problem: reviewedProblem,
+      outcome: card.description.trim(),
+      scope: card.criteria.trim(),
+    },
+  }));
+}
