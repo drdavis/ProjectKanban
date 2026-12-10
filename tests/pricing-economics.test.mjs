@@ -63,6 +63,7 @@ test("rejects future, expired, reversed, missing, and unreal dates", () => {
   assert.throws(() => validatePricingSnapshot(snapshot({effectiveOn: undefined}), "2026-06-01"), /effectiveOn/);
   assert.throws(() => validatePricingSnapshot(snapshot({validThrough: "2026-02-29"}), "2026-02-01"), /real UTC date/);
   assert.throws(() => validatePricingSnapshot(snapshot(), "2026-02-29"), /--as-of/);
+  assert.throws(() => validatePricingSnapshot(snapshot(), "2026-06-01\n"), /--as-of/);
 });
 
 test("rejects malformed snapshot and offer data", () => {
@@ -73,7 +74,7 @@ test("rejects malformed snapshot and offer data", () => {
     [snapshot({currency: "EUR"}), /USD/],
     [snapshot({offers: []}), /nonempty array/],
     [snapshot({offers: [{id: " ", kind: "plan", priceCents: 100, costCents: 40, costBasis: "x"}]}), /id must be nonblank/],
-    [snapshot({offers: [{id: "same", kind: "plan", priceCents: 100, costCents: 40, costBasis: "x"}, {id: "same", kind: "plan", priceCents: 100, costCents: 40, costBasis: "x"}]}), /unique/],
+    [snapshot({offers: [{id: "same", kind: "plan", priceCents: 100, costCents: 40, costBasis: "x"}, {id: "same ", kind: "plan", priceCents: 100, costCents: 40, costBasis: "x"}]}), /unique/],
     [snapshot({offers: [{id: "x", kind: "other", priceCents: 100, costCents: 40, costBasis: "x"}]}), /kind/],
     [snapshot({offers: [{id: "x", kind: "plan", priceCents: 0, costCents: 0, costBasis: "x"}]}), /positive safe integer/],
     [snapshot({offers: [{id: "x", kind: "plan", priceCents: Number.MAX_SAFE_INTEGER + 1, costCents: 0, costBasis: "x"}]}), /safe integer/],

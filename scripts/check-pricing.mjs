@@ -6,7 +6,7 @@ import {pathToFileURL} from "node:url";
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 function isUtcDate(value) {
-  const match = typeof value === "string" && DATE_PATTERN.exec(value);
+  const match = typeof value === "string" && value.length === 10 && DATE_PATTERN.exec(value);
   if (!match) return false;
   const [, year, month, day] = match.map(Number);
   const date = new Date(0);
@@ -51,9 +51,10 @@ export function validatePricingSnapshot(snapshot, asOf) {
     if (!offer || typeof offer !== "object" || Array.isArray(offer)) {
       throw new Error(`${label} must be an object`);
     }
-    if (typeof offer.id !== "string" || !offer.id.trim()) throw new Error(`${label}.id must be nonblank`);
-    if (ids.has(offer.id)) throw new Error(`offer id must be unique: ${offer.id}`);
-    ids.add(offer.id);
+    const id = typeof offer.id === "string" ? offer.id.trim() : "";
+    if (!id) throw new Error(`${label}.id must be nonblank`);
+    if (ids.has(id)) throw new Error(`offer id must be unique: ${id}`);
+    ids.add(id);
     if (offer.kind !== "plan" && offer.kind !== "ai-credit-pack") {
       throw new Error(`${label}.kind must be plan or ai-credit-pack`);
     }
@@ -64,14 +65,14 @@ export function validatePricingSnapshot(snapshot, asOf) {
     }
 
     const marginCents = offer.priceCents - offer.costCents;
-    const exactMargin = BigInt(offer.priceCents) - BigInt(offer.costCents);
+    const exactMargin = BigInt(marginCents);
     const exactPrice = BigInt(offer.priceCents);
     if (exactMargin * 100n < exactPrice * 40n) {
-      throw new Error(`${offer.id} margin is below 40%`);
+      throw new Error(`${id} margin is below 40%`);
     }
     const inTargetBand = exactMargin * 100n >= exactPrice * 55n
       && exactMargin * 100n <= exactPrice * 60n;
-    return {id: offer.id, kind: offer.kind, marginCents, priceCents: offer.priceCents, inTargetBand};
+    return {id, kind: offer.kind, marginCents, priceCents: offer.priceCents, inTargetBand};
   });
 
   return results;
