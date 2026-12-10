@@ -8,6 +8,7 @@ import {decryptApiKey} from '../../../../lib/provider-secrets';
 import {deliveryFromWebhook,validSignature} from '../../../../lib/delivery';
 import {processIntegrationJob,type DeliveryJob} from '../../../../lib/integration-jobs';
 import {RequestError} from '../../../../lib/card-write';
+import {servicePrincipal} from '../../../../lib/principals';
 export async function POST(request:Request,context:{params:Promise<{provider:string}>}){try{
  const provider=z.enum(['github','vercel']).parse((await context.params).provider),productId=z.uuid().parse(new URL(request.url).searchParams.get('product'));
  const raw=await request.text();if(Buffer.byteLength(raw)>1000000)return new Response('Payload too large.',{status:413});
@@ -24,8 +25,9 @@ export async function POST(request:Request,context:{params:Promise<{provider:str
   if(prior){if((prior.after as {hash:string}).hash!==hash)throw new RequestError('Delivery ID reused with different content.',409);return {jobId:prior.id};}
   const info=deliveryFromWebhook(provider,event,body);if(!info)return {ignored:true};
   if(info.identity!==config.externalId)throw new RequestError('Integration identity mismatch.',403);
+  const principal=servicePrincipal({provider,integrationId:config.externalId,productId});
   const job:DeliveryJob={provider,deliveryId,hash,info,state:'pending',linked:0,attempts:0};
-  const [saved]=await tx.insert(activity).values({createdAt:sql`clock_timestamp()`,productId,actor:provider,action:'Private webhook '+provider,after:job}).returning({id:activity.id});
+  const [saved]=await tx.insert(activity).values({createdAt:sql`clock_timestamp()`,productId,actor:principal.auditLabel,action:'Private webhook '+provider,after:job}).returning({id:activity.id});
   return {jobId:saved.id};
  });
  if(!staged.jobId)return Response.json({ignored:true});
