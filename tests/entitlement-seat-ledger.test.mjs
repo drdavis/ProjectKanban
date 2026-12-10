@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import {after, before, test} from "node:test";
 import {PGlite} from "@electric-sql/pglite";
 import {drizzle} from "drizzle-orm/pglite";
@@ -13,19 +14,7 @@ let db;
 before(async () => {
   pg = new PGlite();
   db = drizzle(pg, {casing: "snake_case"});
-  await pg.exec(`
-    create table entitlement_installation_reports (
-      installation_id text primary key,
-      observed_at timestamptz not null
-    );
-    create table entitlement_seats (
-      installation_id text not null references entitlement_installation_reports(installation_id) on delete cascade,
-      provider text not null,
-      subject text not null,
-      owner boolean not null default false,
-      primary key (installation_id, provider, subject)
-    );
-  `);
+  await pg.exec(await readFile(new URL("../drizzle/0009_entitlement_seat_ledger.sql", import.meta.url), "utf8"));
 });
 
 after(async () => pg?.close());
@@ -52,6 +41,7 @@ test("counts eligible verified humans once across products and preserves ownersh
 
 test("reports over four without enforcing and keeps installations isolated", async () => {
   assert.deepEqual(await report("large", "2026-12-10T10:00:00Z", [1, 2, 3, 4, 5].map((n) => member(`u${n}`))), {count: 5, exceedsFour: true});
+  assert.deepEqual(await report("exact", "2026-12-10T10:00:00Z", [1, 2, 3, 4].map((n) => member(`u${n}`))), {count: 4, exceedsFour: false});
   assert.deepEqual(await report("small", "2026-12-10T10:00:00Z", [member("u1")]), {count: 1, exceedsFour: false});
   assert.equal((await db.select().from(entitlementSeats).where(eq(entitlementSeats.installationId, "large"))).length, 5);
 });
