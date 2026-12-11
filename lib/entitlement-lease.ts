@@ -1,6 +1,6 @@
 import type { KeyObject } from "node:crypto";
-import { compactVerify } from "jose";
 import { z } from "zod";
+import { decodeCanonicalJson, hasDuplicateJsonProperties, isCanonicalBase64url, verifyEd25519CompactJws } from "./entitlement-jws.ts";
 
 const MAX_TOKEN_BYTES = 16 * 1024;
 const FUTURE_SKEW_SECONDS = 300;
@@ -89,57 +89,6 @@ function restricted(reason: EntitlementLeaseReason, timing?: EntitlementLeaseTim
   return timing ? { state: "Restricted", reason, timing } : { state: "Restricted", reason };
 }
 
-function decodeCanonicalJson(segment: string): { value: unknown; text: string } | undefined {
-  if (!segment || !/^[A-Za-z0-9_-]+$/.test(segment)) return undefined;
-  const bytes = Buffer.from(segment, "base64url");
-  if (bytes.toString("base64url") !== segment) return undefined;
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    return undefined;
-  }
-  try {
-    return { value: JSON.parse(text), text };
-  } catch {
-    return undefined;
-  }
-}
-
-// These schemas contain only flat objects and one scalar array. Scanning JSON
-// string tokens followed by ':' therefore covers every property name while
-// JSON.parse supplies the escape decoding (including \u escapes).
-function hasDuplicateProperties(text: string): boolean {
-  const seen = new Set<string>();
-  for (let index = 0; index < text.length;) {
-    if (text[index] !== '"') {
-      index += 1;
-      continue;
-    }
-    const start = index++;
-    let escaped = false;
-    while (index < text.length) {
-      const character = text[index++];
-      if (escaped) escaped = false;
-      else if (character === "\\") escaped = true;
-      else if (character === '"') break;
-    }
-    if (text[index - 1] !== '"') return true;
-    let following = index;
-    while (/\s/.test(text[following] ?? "")) following += 1;
-    if (text[following] !== ":") continue;
-    let property: string;
-    try {
-      property = JSON.parse(text.slice(start, index));
-    } catch {
-      return true;
-    }
-    if (seen.has(property)) return true;
-    seen.add(property);
-  }
-  return false;
-}
-
 function timingFor(now: number, claims: z.infer<typeof claimsSchema>): EntitlementLeaseTiming {
   return {
     now,
@@ -159,11 +108,11 @@ export async function verifyEntitlementLease(
   if (Buffer.byteLength(token, "utf8") > MAX_TOKEN_BYTES) return restricted("token-too-large");
 
   const segments = token.split(".");
-  if (segments.length !== 3 || !/^[A-Za-z0-9_-]+$/.test(segments[2]) || Buffer.from(segments[2], "base64url").toString("base64url") !== segments[2]) {
+  if (segments.length !== 3 || !isCanonicalBase64url(segments[2])) {
     return restricted("malformed-token");
   }
   const decodedHeader = decodeCanonicalJson(segments[0]);
-  if (!decodedHeader || hasDuplicateProperties(decodedHeader.text)) return restricted("malformed-token");
+  if (!decodedHeader || hasDuplicateJsonProperties(decodedHeader.text)) return restricted("malformed-token");
   const header = headerSchema.safeParse(decodedHeader.value);
   if (!header.success) return restricted("invalid-header");
 
@@ -173,14 +122,10 @@ export async function verifyEntitlementLease(
   if (keys.length !== 1 || key.publicKey.type !== "public") return restricted("invalid-signing-key");
   if (key.revoked) return restricted("revoked-signing-key");
 
-  try {
-    await compactVerify(token, key.publicKey, { algorithms: ["Ed25519"] });
-  } catch {
-    return restricted("invalid-signature");
-  }
+  if (!await verifyEd25519CompactJws(token, key.publicKey)) return restricted("invalid-signature");
 
   const decodedPayload = decodeCanonicalJson(segments[1]);
-  if (!decodedPayload || hasDuplicateProperties(decodedPayload.text)) return restricted("malformed-token");
+  if (!decodedPayload || hasDuplicateJsonProperties(decodedPayload.text)) return restricted("malformed-token");
   const parsedClaims = claimsSchema.safeParse(decodedPayload.value);
   if (!parsedClaims.success) return restricted("invalid-claims");
   const claims = parsedClaims.data;
