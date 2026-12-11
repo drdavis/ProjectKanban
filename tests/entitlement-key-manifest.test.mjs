@@ -41,6 +41,8 @@ test("accepts staged lease and status keys and preserves report-only metadata", 
     { kid: "lease-1", validFromIat: 900, validUntilIat: 4_000, revoked: false },
   ]);
   assert.equal(report.statusKeys[0].kid, "status-1");
+  assert.equal(report.statusKeys[0].use, "status");
+  assert.equal(report.leaseKeys[0].use, "lease");
 });
 
 test("rejects wrong trust root, audience, tampering, and non-profile headers", async () => {
@@ -71,6 +73,7 @@ test("rejects duplicate properties, IDs, material aliases, root reuse, and extra
 test("checkpoint rejects rollback and conflict but permits exact replay", async () => {
   const token = sign();
   const first = await verifyEntitlementKeyManifest(token, config);
+  assert.equal((await verifyEntitlementKeyManifest(token, { ...config, checkpoint: { version: 1 } })).reason, "invalid-checkpoint");
   assert.equal((await verifyEntitlementKeyManifest(token, { ...config, checkpoint: first.checkpoint })).reason, "valid");
   assert.equal((await verifyEntitlementKeyManifest(sign({ ...payload, version: 2 }), { ...config, checkpoint: first.checkpoint })).reason, "valid");
   assert.equal((await verifyEntitlementKeyManifest(token, { ...config, checkpoint: { ...first.checkpoint, version: 2 } })).reason, "version-rollback");
@@ -99,6 +102,15 @@ test("returns revoked and retiring keys, which the lease verifier enforces", asy
   const leaseHeader = { alg: "Ed25519", kid: "lease-1", typ: "pk-entitlement+jwt" };
   const leaseToken = signRaw(JSON.stringify(claims), JSON.stringify(leaseHeader), lease.privateKey);
   assert.equal((await verifyEntitlementLease(leaseToken, leaseConfig, () => 1_100)).state, "Current");
+  const retiredLease = signRaw(JSON.stringify({ ...claims, iat: 1_500, nbf: 1_500 }), JSON.stringify(leaseHeader), lease.privateKey);
+  assert.equal((await verifyEntitlementLease(retiredLease, leaseConfig, () => 1_600)).reason, "signing-key-not-valid-at-issuance");
+
+  const statusSignedLease = signRaw(JSON.stringify(claims), JSON.stringify({ ...leaseHeader, kid: "status-1" }), status.privateKey);
+  const wrongUse = { ...leaseConfig, keys: [{ ...report.statusKeys[0], revoked: false }] };
+  assert.equal((await verifyEntitlementLease(statusSignedLease, wrongUse, () => 1_100)).reason, "invalid-signing-key");
+
+  const revoked = await verifyEntitlementKeyManifest(sign({ ...payload, keys: [keyEntry("lease-1", lease.publicKey, "lease", { revoked: true })] }), config);
+  assert.equal((await verifyEntitlementLease(leaseToken, { ...leaseConfig, keys: revoked.leaseKeys }, () => 1_100)).reason, "revoked-signing-key");
 });
 
 test("caps bytes and key count and validates key bounds", async () => {

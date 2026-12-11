@@ -1,6 +1,6 @@
 import type { KeyObject } from "node:crypto";
 import { z } from "zod";
-import { decodeCanonicalJson, hasDuplicateJsonProperties, isCanonicalBase64url, verifyEd25519CompactJws } from "./entitlement-jws.ts";
+import { decodeCanonicalJson, isCanonicalBase64url, verifyEd25519CompactJws } from "./entitlement-jws.ts";
 
 const MAX_TOKEN_BYTES = 16 * 1024;
 const FUTURE_SKEW_SECONDS = 300;
@@ -56,6 +56,7 @@ export type EntitlementLeaseReason =
 
 export interface LeaseVerificationKey {
   readonly kid: string;
+  readonly use?: "lease";
   readonly publicKey: KeyObject | CryptoKey;
   readonly validFromIat?: number;
   readonly validUntilIat?: number;
@@ -112,21 +113,23 @@ export async function verifyEntitlementLease(
     return restricted("malformed-token");
   }
   const decodedHeader = decodeCanonicalJson(segments[0]);
-  if (!decodedHeader || hasDuplicateJsonProperties(decodedHeader.text)) return restricted("malformed-token");
-  const header = headerSchema.safeParse(decodedHeader.value);
+  if (decodedHeader === undefined) return restricted("malformed-token");
+  const header = headerSchema.safeParse(decodedHeader);
   if (!header.success) return restricted("invalid-header");
 
   const keys = configuration.keys.filter(candidate => candidate.kid === header.data.kid);
   const [key] = keys;
   if (!key) return restricted("unknown-signing-key");
-  if (keys.length !== 1 || key.publicKey.type !== "public") return restricted("invalid-signing-key");
+  if (keys.length !== 1 || key.publicKey.type !== "public" || (key.use !== undefined && key.use !== "lease")) {
+    return restricted("invalid-signing-key");
+  }
   if (key.revoked) return restricted("revoked-signing-key");
 
   if (!await verifyEd25519CompactJws(token, key.publicKey)) return restricted("invalid-signature");
 
   const decodedPayload = decodeCanonicalJson(segments[1]);
-  if (!decodedPayload || hasDuplicateJsonProperties(decodedPayload.text)) return restricted("malformed-token");
-  const parsedClaims = claimsSchema.safeParse(decodedPayload.value);
+  if (decodedPayload === undefined) return restricted("malformed-token");
+  const parsedClaims = claimsSchema.safeParse(decodedPayload);
   if (!parsedClaims.success) return restricted("invalid-claims");
   const claims = parsedClaims.data;
   let now: number;

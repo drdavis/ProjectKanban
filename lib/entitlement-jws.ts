@@ -3,13 +3,13 @@ import { compactVerify } from "jose";
 
 export type EntitlementPublicKey = KeyObject | CryptoKey;
 
-export function isCanonicalBase64url(value: string): boolean {
-  return value.length > 0
+export function isCanonicalBase64url(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0
     && /^[A-Za-z0-9_-]+$/.test(value)
     && Buffer.from(value, "base64url").toString("base64url") === value;
 }
 
-export function decodeCanonicalJson(segment: string): { value: unknown; text: string } | undefined {
+export function decodeCanonicalJson(segment: string): unknown {
   if (!isCanonicalBase64url(segment)) return undefined;
   let text: string;
   try {
@@ -18,14 +18,15 @@ export function decodeCanonicalJson(segment: string): { value: unknown; text: st
     return undefined;
   }
   try {
-    return { value: JSON.parse(text), text };
+    const value: unknown = JSON.parse(text);
+    return hasDuplicateJsonProperties(text) ? undefined : value;
   } catch {
     return undefined;
   }
 }
 
 /** Reject duplicate decoded property names independently within every object. */
-export function hasDuplicateJsonProperties(text: string): boolean {
+function hasDuplicateJsonProperties(text: string): boolean {
   const objects: Array<Set<string> | undefined> = [];
   for (let index = 0; index < text.length;) {
     const character = text[index];

@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, type KeyObject } from "node:crypto";
 import { z } from "zod";
-import { decodeCanonicalJson, hasDuplicateJsonProperties, isCanonicalBase64url, verifyEd25519CompactJws } from "./entitlement-jws.ts";
+import { decodeCanonicalJson, isCanonicalBase64url, verifyEd25519CompactJws } from "./entitlement-jws.ts";
 import type { LeaseVerificationKey } from "./entitlement-lease.ts";
 
 const MAX_MANIFEST_BYTES = 64 * 1024;
@@ -34,7 +34,7 @@ export type EntitlementKeyManifestReason =
   | "valid" | "token-too-large" | "malformed-token" | "invalid-header"
   | "invalid-root-key" | "invalid-signature" | "invalid-manifest" | "binding-mismatch"
   | "invalid-key" | "duplicate-key-id" | "duplicate-key-material" | "root-key-reuse"
-  | "version-rollback" | "version-conflict";
+  | "invalid-checkpoint" | "version-rollback" | "version-conflict";
 
 export interface EntitlementManifestCheckpoint { readonly version: number; readonly digest: string }
 export interface EntitlementManifestConfiguration {
@@ -43,13 +43,15 @@ export interface EntitlementManifestConfiguration {
   readonly root: { readonly kid: string; readonly publicKey: KeyObject };
   readonly checkpoint?: EntitlementManifestCheckpoint;
 }
+export type StatusVerificationKey = Omit<LeaseVerificationKey, "use"> & { readonly use: "status" };
+
 export interface EntitlementManifestVerification {
   readonly valid: boolean;
   readonly reason: EntitlementKeyManifestReason;
   readonly checkpoint?: EntitlementManifestCheckpoint;
   readonly issuedAt?: number;
   readonly leaseKeys: readonly LeaseVerificationKey[];
-  readonly statusKeys: readonly LeaseVerificationKey[];
+  readonly statusKeys: readonly StatusVerificationKey[];
 }
 
 const failure = (reason: EntitlementKeyManifestReason): EntitlementManifestVerification =>
@@ -73,15 +75,15 @@ export async function verifyEntitlementKeyManifest(
   const segments = token.split(".");
   if (segments.length !== 3 || !isCanonicalBase64url(segments[2])) return failure("malformed-token");
   const decodedHeader = decodeCanonicalJson(segments[0]);
-  if (!decodedHeader || hasDuplicateJsonProperties(decodedHeader.text)) return failure("malformed-token");
-  const header = headerSchema.safeParse(decodedHeader.value);
+  if (decodedHeader === undefined) return failure("malformed-token");
+  const header = headerSchema.safeParse(decodedHeader);
   if (!header.success || header.data.kid !== configuration.root.kid) return failure("invalid-header");
   const rootX = rootPublicX(configuration.root.publicKey);
   if (!rootX) return failure("invalid-root-key");
   if (!await verifyEd25519CompactJws(token, configuration.root.publicKey)) return failure("invalid-signature");
   const decodedPayload = decodeCanonicalJson(segments[1]);
-  if (!decodedPayload || hasDuplicateJsonProperties(decodedPayload.text)) return failure("malformed-token");
-  const parsed = manifestSchema.safeParse(decodedPayload.value);
+  if (decodedPayload === undefined) return failure("malformed-token");
+  const parsed = manifestSchema.safeParse(decodedPayload);
   if (!parsed.success) return failure("invalid-manifest");
   const manifest = parsed.data;
   if (manifest.iss !== configuration.issuer || manifest.aud !== configuration.audience) return failure("binding-mismatch");
@@ -89,7 +91,7 @@ export async function verifyEntitlementKeyManifest(
   const ids = new Set<string>();
   const material = new Set<string>();
   const leaseKeys: LeaseVerificationKey[] = [];
-  const statusKeys: LeaseVerificationKey[] = [];
+  const statusKeys: StatusVerificationKey[] = [];
   for (const entry of manifest.keys) {
     if (ids.has(entry.kid)) return failure("duplicate-key-id");
     ids.add(entry.kid);
@@ -98,24 +100,28 @@ export async function verifyEntitlementKeyManifest(
     }
     if (material.has(entry.x)) return failure("duplicate-key-material");
     material.add(entry.x);
-    if (entry.x === rootX) return failure("root-key-reuse");
+    if (entry.kid === configuration.root.kid || entry.x === rootX) return failure("root-key-reuse");
     let publicKey: KeyObject;
     try {
       publicKey = createPublicKey({ key: { kty: entry.kty, crv: entry.crv, x: entry.x }, format: "jwk" });
     } catch {
       return failure("invalid-key");
     }
-    const projected: LeaseVerificationKey = {
+    const projected = {
       kid: entry.kid, publicKey, validFromIat: entry.valid_from,
       validUntilIat: entry.valid_until, revoked: entry.revoked,
     };
-    (entry.use === "lease" ? leaseKeys : statusKeys).push(projected);
+    if (entry.use === "lease") leaseKeys.push({ ...projected, use: "lease" });
+    else statusKeys.push({ ...projected, use: "status" });
   }
 
   const checkpoint = { version: manifest.version, digest: createHash("sha256").update(token, "utf8").digest("base64url") };
   const trusted = configuration.checkpoint;
   if (trusted) {
-    if (!Number.isSafeInteger(trusted.version) || trusted.version <= 0 || !isCanonicalBase64url(trusted.digest) || Buffer.from(trusted.digest, "base64url").length !== 32) return failure("invalid-manifest");
+    if (!Number.isSafeInteger(trusted.version) || trusted.version <= 0
+      || !isCanonicalBase64url(trusted.digest) || Buffer.from(trusted.digest, "base64url").length !== 32) {
+      return failure("invalid-checkpoint");
+    }
     if (manifest.version < trusted.version) return failure("version-rollback");
     if (manifest.version === trusted.version && checkpoint.digest !== trusted.digest) return failure("version-conflict");
   }
