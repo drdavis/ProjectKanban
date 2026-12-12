@@ -70,11 +70,15 @@ test("returns an existing Restricted reason and skips possession", async () => {
   const alteredSignature = Buffer.from(pieces[2], "base64url");
   alteredSignature[0] ^= 1;
   const altered = `${pieces[0]}.${pieces[1]}.${alteredSignature.toString("base64url")}`;
+  const revokedKey = Object.assign(Object.create({ revoked: true }), configuration.keys[0]);
   for (const [token, config, now, reason] of [
     [altered, configuration, 1_500, "invalid-signature"],
     [lease({ installation_id: "other" }), configuration, 1_500, "binding-mismatch"],
+    [lease(), { ...configuration, keys: [revokedKey] }, 1_500, "revoked-signing-key"],
     [lease(), configuration, 3_000, "expired"],
-  ]) assert.equal((await reportEntitlementOffline(token, config, () => now, provider)).reason, reason);
+  ]) assert.deepEqual(await reportEntitlementOffline(token, config, () => now, provider), {
+    state: "Restricted", reason,
+  });
   assert.equal(calls, 0);
 });
 
@@ -89,12 +93,21 @@ test("collapses missing, unavailable, and wrong possession keys to a stable reas
 });
 
 test("rechecks exact refresh and exclusive expiry boundaries after proof", async () => {
-  assert.equal((await reportEntitlementOffline(
-    lease(), configuration, clockSequence(1_999, 2_000), providerFor(),
-  )).reason, "renewal-due");
-  assert.equal((await reportEntitlementOffline(
-    lease(), configuration, clockSequence(2_999, 3_000), providerFor(),
-  )).reason, "expired");
+  for (const [boundary, state, reason] of [
+    [2_000, "Grace", "renewal-due"],
+    [3_000, "Restricted", "expired"],
+  ]) {
+    let now = boundary - 1;
+    const report = await reportEntitlementOffline(lease(), configuration, () => now, async challenge => {
+      await Promise.resolve();
+      now = boundary;
+      return providerFor()(challenge);
+    });
+    assert.equal(report.state, state);
+    assert.equal(report.reason, reason);
+    if (state === "Restricted") assert.deepEqual(report, { state, reason });
+    else assert.equal(report.timing.now, boundary);
+  }
 });
 
 test("rejects invalid clocks before and after proof", async () => {
