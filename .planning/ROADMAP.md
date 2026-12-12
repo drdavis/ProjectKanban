@@ -1,19 +1,17 @@
 # ProjectKanban implementation roadmap
 
-Status date: December 9, 2026
+## Delivery status on December 12, 2026
 
-## Verified baseline
+This snapshot covers main through commit `96ebd90`. The delivery sequence below describes the acceptance criteria.
 
-| Capability | Status | Evidence or gap |
+| Phase | Status | Evidence and remaining work |
 | --- | --- | --- |
-| Public app loading and access boundaries | Complete | Production homepage, preview, invitation page, and 32 unauthenticated boundary checks pass. |
-| Repository verification | Complete | Live `main` passes 74 tests, TypeScript, production build, and the production dependency audit. |
-| Sign-in and recovery | Partial | Error handling and session routing exist; a current valid-account browser journey is still required. |
-| Card operations | Partial | Database mutation, revision, authorization, claim, duplicate, and completion tests pass; signed-in browser acceptance remains open. |
-| Drag and drop | Defective | Persistence exists, but successful moves do not render optimistically and visibly return to the old position while saving; rejected transitions require clearer rollback feedback. |
-| MCP `collaborate` schema | Complete in source | Commit `f639d8e` adds the object-root schema and a regression test. On December 9, the refreshed connection resolved to ProjectKanban, card reads succeeded, and `collaborate` recorded PR evidence on the board. |
-| Round 10 licensing, pricing, margins, and entitlements | Missing before this roadmap | Requirements are approved; production enforcement and legal text do not exist. |
-| Version-controlled product records | Partial | Existing delivery documentation exists; the Round 10 PRD, decision log, roadmap, and in-product view are the first delivery slice. |
+| 20 · Production workflow | Partial | Optimistic moves, rollback feedback and product URL handling landed in PRs #2 and #9. Verify the full signed-in card lifecycle across roles, expired sessions and both MCP clients. |
+| 21 · Product documentation | Complete | The public Product docs page served all three checked-in records and the matching revision. Sign-in and workspace links are covered by tests. |
+| 22 · Entitlements | Partial | Human seat reports, signed lease verification, manifest checkpoints and local key proof are implemented in report-only mode. Remaining work includes durable revocation and trusted time, enrollment, renewal, recovery, owner diagnostics and enforcement at write boundaries. |
+| 23 · Billing and credits | Partial | Versioned margin checks cover plans and credit packs. Complete durable metering, balance and history, billing integration and paid grants after the open product decisions. |
+| 24 · License release | Pending | Final Community and commercial/OEM terms require legal review and a release decision. Existing MIT grants continue to apply. |
+| 25 · Agent orchestration | Partial | Isolated Sandcastle runs have delivered reviewed branches. Verify parallel work, cross-review and the issue-to-PR workflow before expanding automation. |
 
 ## Delivery sequence
 
