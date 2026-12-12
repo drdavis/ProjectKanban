@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Invitations } from "./invitations";
+import { InstallationSeats } from "./installation-seats";
 import { Button } from "./ui/button";
 import type { MemberRole } from "../lib/member-fields";
 
@@ -55,6 +56,7 @@ export function MemberPanel({productId}: {productId: string}) {
   }
 
   return <section className="history">
+    {ready && <InstallationSeats key={members.length} productId={productId}/>}
     <Invitations productId={productId}/>
     <h3>Existing account access</h3>
     <p>Access applies only to this product. Members do not gain access to your other boards. Use a separate account for each person; the owner account can see all boards it owns.</p>
