@@ -67,6 +67,103 @@ test('software requirements survive collaboration additions and recurrence on so
  await assert.rejects(db.transaction(tx=>api.saveCard(tx,p.id,'owner',{...c,status:'Ready'},c.id)),/complete/);
 });
 const req=(path,data)=>new Request('https://example.test'+path,data?{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.test'},body:JSON.stringify(data)}:{});
+async function boardRequest(userId, productId, mutation, expectedStatus = 200) {
+  globalThis.__kanbanUser = userId;
+  const request = mutation
+    ? req('/api/kanban', {productId, ...mutation})
+    : req('/api/kanban?product=' + productId);
+  request.headers.set('host', new URL(request.url).host);
+  const response = await (mutation ? api.kanbanPOST(request) : api.kanbanGET(request));
+  const result = await response.json();
+  assert.equal(response.status, expectedStatus, result.error);
+  return result;
+}
+
+test('owner and editor HTTP edits and moves persist in order after reload, including rejected moves', async () => {
+  const product = await fixture();
+  const fields = {kind: 'development', status: 'Backlog', title: 'First'};
+  await boardRequest('owner', product.id, {action: 'card.save', revision: 0, fields});
+  await boardRequest('editor', product.id, {action: 'card.save', revision: 1, fields: {...fields, title: 'Second'}});
+  const [first, second] = (await boardRequest('editor', product.id)).cards;
+  await boardRequest('editor', product.id, {
+    action: 'card.save', revision: 2, cardId: first.id, fields: {...fields, title: 'Edited'},
+  });
+  const reorder = {action: 'card.move', cardId: second.id, status: 'Backlog', beforeId: first.id, revision: 3};
+  await boardRequest('editor', product.id, reorder);
+  const ordered = await boardRequest('viewer', product.id);
+  assert.deepEqual(ordered.cards.map(c => c.title), ['Second', 'Edited']);
+  await boardRequest('owner', product.id, {...reorder, status: 'Ready', beforeId: null}, 409);
+  await boardRequest('editor', product.id, {...reorder, revision: 4, status: 'Ready'}, 409);
+  assert.deepEqual(await boardRequest('viewer', product.id), ordered);
+
+  await boardRequest('editor', product.id, {...reorder, revision: 4, status: 'Ready', beforeId: null});
+  await boardRequest('owner', product.id, {...reorder, revision: 5, status: 'Ready', cardId: first.id, beforeId: second.id});
+  const reloaded = await boardRequest('viewer', product.id);
+  assert.equal(reloaded.product.revision, 6);
+  assert.deepEqual(reloaded.cards.map(c => [c.title, c.status]), [['Edited', 'Ready'], ['Second', 'Ready']]);
+});
+
+test('software card reopen clears current evidence and rejects immediate reclosure through HTTP', async () => {
+  const [product] = await db.insert(api.products).values({owner: 'owner', name: crypto.randomUUID()}).returning();
+  const fields = {
+    kind: 'development', title: 'Order persists', status: 'Backlog', criteria: 'Reload preserves order',
+    execution: {
+      verificationRequired: true, testPlan: 'Reorder and reload', result: 'Passed', evidence: 'Order verified',
+      brief: {problem: 'Order resets', outcome: 'Stable ordering', scope: 'One column'},
+    },
+  };
+  await boardRequest('owner', product.id, {action: 'card.save', revision: 0, fields});
+  const [created] = (await boardRequest('owner', product.id)).cards;
+  const move = {action: 'card.move', cardId: created.id, status: 'Done', beforeId: null};
+  await boardRequest('owner', product.id, {...move, revision: 1});
+  await boardRequest('owner', product.id, {...move, revision: 2, status: 'Review'});
+  const rejected = await boardRequest('owner', product.id, {...move, revision: 3}, 400);
+  assert.match(rejected.error, /Passing test result.*Verification evidence/);
+  const snapshot = await boardRequest('owner', product.id);
+  assert.equal(snapshot.product.revision, 3);
+  assert.equal(snapshot.cards[0].status, 'Review');
+  assert.equal(snapshot.cards[0].execution.result, 'Pending');
+  assert.equal(snapshot.cards[0].execution.evidence, '');
+  assert.ok(snapshot.activity.some(event => event.after?.status === 'Done' && event.after.execution.evidence === 'Order verified'));
+});
+
+test('viewer, outsider and lost session cannot edit or move cards with a current revision', async () => {
+  const product = await fixture();
+  const existing = await card(product);
+  const snapshot = await boardRequest('editor', product.id);
+  const edit = {action: 'card.save', revision: snapshot.product.revision, cardId: existing.id,
+    fields: {kind: 'development', title: 'Forbidden', status: 'Backlog'}};
+  const move = {action: 'card.move', revision: snapshot.product.revision, cardId: existing.id, status: 'Ready', beforeId: null};
+  for (const [userId, status] of [['viewer', 403], ['outsider', 404], [null, 401]]) {
+    await boardRequest(userId, product.id, edit, status);
+    await boardRequest(userId, product.id, move, status);
+  }
+  const expired = await boardRequest(null, product.id, undefined, 401);
+  assert.deepEqual(expired, {error: 'Sign in to continue.'});
+  assert.deepEqual(await boardRequest('editor', product.id), snapshot);
+});
+
+test('duplicate triage rejects foreign targets and retains both cards and their link on reload', async () => {
+  const product = await fixture();
+  const source = await card(product);
+  const target = await card(product);
+  const foreign = await card(await fixture());
+  globalThis.__kanbanUser = 'owner';
+  const decision = {
+    action: 'triage', productId: product.id, cardId: source.id, decision: 'duplicate',
+    reason: 'Same requested change', revision: 0, requestId: crypto.randomUUID(),
+  };
+  const triage = duplicateOf => api.collaborationPOST(req('/api/collaboration', {...decision, duplicateOf}));
+  assert.equal((await triage(foreign.id)).status, 400);
+  assert.equal((await triage(target.id)).status, 200);
+  assert.equal((await (await triage(target.id)).json()).replayed, true);
+  const snapshot = await boardRequest('editor', product.id);
+  assert.equal(snapshot.product.revision, 1);
+  assert.deepEqual(snapshot.cards.map(c => c.id), [source.id, target.id]);
+  const links = snapshot.activity.filter(event => event.action === 'Triage decision');
+  assert.deepEqual(links.map(event => [event.after.cardId, event.after.duplicateOf]), [[source.id, target.id]]);
+});
+
 test('HTTP reads do not expose other boards, invitations, preferences or notification recipients',async()=>{
  const p=await fixture(),c=await card(p);const [privateProduct]=await db.insert(api.products).values({owner:'another-owner',name:'Unshared secret'}).returning();await card(privateProduct);
  await db.insert(api.activity).values([{productId:p.id,actor:'owner',action:'Private invitation',after:{digest:'secret',email:'private@example.test'}},{productId:p.id,actor:'owner',action:'Private notification',after:{recipient:'owner',text:'Owner only'}},{productId:p.id,actor:'editor',action:'Comment',after:{cardId:c.id,text:'Shared discussion'}}]);
