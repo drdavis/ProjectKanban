@@ -6,4 +6,12 @@ A new debit must pass the existing pricing checks and fit the remaining balance.
 
 Within a meter, retrying the same operation and usage returns the original receipt even after pricing changes or expiry. Reusing the ID with different usage fails. A rejected request leaves the balance and history intact. Read `balance` for the current balance and `history` for the ordered receipts.
 
-This simulation keeps state in memory. Durable storage, cross-process idempotency, actual provider cost reconciliation and production billing are future integration steps.
+## PostgreSQL ledger
+
+Migration `0011_ai_credit_ledger.sql` creates empty account and receipt tables. A trusted caller must authorize the account, provision its opening balance, and resolve usage and pricing. The ledger has no public route. Provider cost reconciliation, account provisioning and billing integration remain future work.
+
+For an existing account, call `debitAiCredits(db, accountId, usage, pricing, creditsPerPack, date)`. The ledger locks that account before checking its operation IDs, then uses the meter to validate and price new usage. It commits the balance change and receipt together. A retry after restart returns the original receipt with its historical balance. Conflicts and insufficient balances reject the transaction. Every writer must take the same account lock.
+
+`readAiCreditLedger(db, accountId)` returns the current balance and receipt history in posting order. Each receipt retains its own versioned rate. The ledger API only appends receipts. The cost version binds the pack economics within one account.
+
+For rollback, stop ledger writers and revert the caller. Preserve both additive tables and migration history for reconciliation. Applying the migration and wiring live charges require separate deployment review.

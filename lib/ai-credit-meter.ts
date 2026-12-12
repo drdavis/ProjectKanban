@@ -1,6 +1,6 @@
 import {validatePricingSnapshot} from "../scripts/check-pricing.mjs";
 
-interface CreditUsage {
+export interface CreditUsage {
   readonly operationId: string;
   readonly provider: string;
   readonly model: string;
@@ -8,7 +8,7 @@ interface CreditUsage {
   readonly credits: number;
 }
 
-interface CreditPricing {
+export interface CreditPricing {
   readonly schemaVersion: 1;
   readonly costVersion: string;
   readonly currency: "USD";
@@ -41,9 +41,28 @@ export interface CreditDebit extends CreditUsage {
   readonly balanceAfter: number;
 }
 
-function identifier(value: string): string {
+export function creditIdentifier(value: string): string {
   if (typeof value !== "string" || !value.trim()) throw new Error("Credit identifiers must be nonblank");
+  if (!value.isWellFormed() || value.includes("\0")) throw new Error("Invalid credit identifier");
   return value.trim();
+}
+
+export function normalizeCreditUsage(usage: CreditUsage): CreditUsage {
+  const operationId = creditIdentifier(usage.operationId);
+  const offerId = creditIdentifier(usage.offerId);
+  const provider = creditIdentifier(usage.provider);
+  const model = creditIdentifier(usage.model);
+  const credits = usage.credits;
+  if (!Number.isSafeInteger(credits) || credits <= 0) throw new Error("Invalid credit quantity");
+  return {operationId, offerId, provider, model, credits};
+}
+
+export function verifyCreditRetry(usage: CreditUsage, prior: CreditDebit): CreditDebit {
+  if (prior.credits !== usage.credits || prior.offerId !== usage.offerId
+    || prior.provider !== usage.provider || prior.model !== usage.model) {
+    throw new Error("Operation ID conflicts with recorded usage");
+  }
+  return prior;
 }
 
 /** One offline account. The operation ID identifies usage independently of later price revisions. */
@@ -66,20 +85,11 @@ export class AiCreditMeter {
   }
 
   debit(usage: CreditUsage, pricing: CreditPricing, creditsPerPack: number, date: string): CreditDebit {
-    const operationId = identifier(usage.operationId);
-    const offerId = identifier(usage.offerId);
-    const provider = identifier(usage.provider);
-    const model = identifier(usage.model);
-    const credits = usage.credits;
-    if (!Number.isSafeInteger(credits) || credits <= 0) throw new Error("Invalid credit quantity");
+    const normalized = normalizeCreditUsage(usage);
+    const {operationId, offerId, provider, model, credits} = normalized;
 
     const prior = this.#debits.get(operationId);
-    if (prior) {
-      if (prior.credits !== credits || prior.offerId !== offerId || prior.provider !== provider || prior.model !== model) {
-        throw new Error("Operation ID conflicts with recorded usage");
-      }
-      return prior;
-    }
+    if (prior) return verifyCreditRetry(normalized, prior);
 
     if (!Number.isSafeInteger(creditsPerPack) || creditsPerPack <= 0) throw new Error("Invalid credits per pack");
     const results = validatePricingSnapshot(pricing, date);

@@ -1,3 +1,4 @@
+export {aiCreditAccounts, aiCreditDebits} from "./ai-credit-ledger-schema";
 import type { RoadmapAssignment, RoadmapRelease } from "./roadmap";
 import type { Execution } from "./workflow";
 import { pgTable, boolean, uuid, text, integer, timestamp, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
