@@ -29,7 +29,8 @@ export async function installVerifiedEntitlementKeyManifest(
   token: string,
   configuration: TrustedEntitlementManifestConfiguration,
 ): Promise<EntitlementManifestVerification> {
-  if (!installationId || !configuration.issuer || !configuration.audience) {
+  const {issuer, audience, root} = configuration;
+  if (!installationId.trim() || !issuer.trim() || !audience.trim()) {
     throw new Error("Installation ID, issuer, and audience are required.");
   }
   if (Object.hasOwn(configuration, "checkpoint")) {
@@ -37,15 +38,16 @@ export async function installVerifiedEntitlementKeyManifest(
   }
 
   // Signature and all manifest bindings are checked before opening a mutating transaction.
-  const candidate = await verifyEntitlementKeyManifest(token, configuration);
-  if (!candidate.valid || !candidate.checkpoint) return candidate;
+  const candidate = await verifyEntitlementKeyManifest(token, {issuer, audience, root: {...root}});
+  if (!candidate.valid) return candidate;
+  if (!candidate.checkpoint) return rejected("invalid-checkpoint");
   const {version, digest} = candidate.checkpoint;
 
   const outcome = await db.transaction(async (tx): Promise<"accepted" | "version-rollback" | "version-conflict"> => {
     const installed = await tx.insert(entitlementManifestCheckpoints).values({
       installationId,
-      issuer: configuration.issuer,
-      audience: configuration.audience,
+      issuer,
+      audience,
       version,
       digest,
     }).onConflictDoUpdate({
@@ -67,10 +69,10 @@ export async function installVerifiedEntitlementKeyManifest(
       digest: entitlementManifestCheckpoints.digest,
     }).from(entitlementManifestCheckpoints).where(and(
       eq(entitlementManifestCheckpoints.installationId, installationId),
-      eq(entitlementManifestCheckpoints.issuer, configuration.issuer),
-      eq(entitlementManifestCheckpoints.audience, configuration.audience),
+      eq(entitlementManifestCheckpoints.issuer, issuer),
+      eq(entitlementManifestCheckpoints.audience, audience),
     ));
-    if (!stored) throw new Error("Manifest checkpoint disappeared during installation.");
+    if (!stored || stored.version < version) throw new Error("Manifest checkpoint did not advance during installation.");
     if (stored.version > version) return "version-rollback";
     return stored.digest === digest ? "accepted" : "version-conflict";
   });

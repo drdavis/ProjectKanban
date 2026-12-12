@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import {generateKeyPairSync, sign as signBytes} from "node:crypto";
-import {mkdtemp, readFile, readdir, rm} from "node:fs/promises";
+import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {fileURLToPath} from "node:url";
 import {after, before, test} from "node:test";
 import {PGlite} from "@electric-sql/pglite";
 import {drizzle} from "drizzle-orm/pglite";
+import {migrate} from "drizzle-orm/pglite/migrator";
 import {entitlementManifestCheckpoints} from "../lib/entitlement-manifest-checkpoint-schema.ts";
 import {installVerifiedEntitlementKeyManifest} from "../lib/entitlement-manifest-checkpoint.ts";
 
@@ -32,24 +34,15 @@ function sign(payload, signingRoot = root, kid = "root-1") {
   return `${input}.${signBytes(null, Buffer.from(input), signingRoot.privateKey).toString("base64url")}`;
 }
 
-async function generatedMigration() {
-  const directory = new URL("../drizzle/", import.meta.url);
-  for (const name of (await readdir(directory)).filter(name => name.endsWith(".sql")).sort().reverse()) {
-    const sql = await readFile(new URL(name, directory), "utf8");
-    if (sql.includes('CREATE TABLE "entitlement_manifest_checkpoints"')) return sql;
-  }
-  throw new Error("Generate the Drizzle migration for entitlement_manifest_checkpoints before running this test.");
-}
+const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));
 
 let pg;
 let db;
-let migrationSql;
 
 before(async () => {
-  migrationSql = await generatedMigration();
   pg = new PGlite();
   db = drizzle(pg, {casing: "snake_case"});
-  await pg.exec(migrationSql);
+  await migrate(db, {migrationsFolder});
 });
 
 after(async () => pg?.close());
@@ -63,24 +56,32 @@ test("accepts a first manifest, advances it, and permits an exact replay without
   const first = await install("ordered", firstToken);
   assert.equal(first.valid, true);
   assert.equal(first.leaseKeys[0].kid, "lease-1");
+  const checkpointTx = async () => (await pg.query(
+    "SELECT xmin::text AS tx FROM entitlement_manifest_checkpoints WHERE installation_id = $1", ["ordered"],
+  )).rows[0].tx;
+  const firstWrite = await checkpointTx();
   const replay = await install("ordered", firstToken);
   assert.equal(replay.valid, true);
-  assert.deepEqual(await rows(), [{installationId: "ordered", issuer, audience, version: 1, digest: first.checkpoint.digest}]);
+  assert.equal(await checkpointTx(), firstWrite);
+  assert.deepEqual((await rows()).filter(row => row.installationId === "ordered"), [
+    {installationId: "ordered", issuer, audience, version: 1, digest: first.checkpoint.digest},
+  ]);
 
   const advanced = await install("ordered", sign(manifest(2)));
   assert.equal(advanced.valid, true);
-  assert.equal((await rows())[0].version, 2);
+  assert.equal((await rows()).find(row => row.installationId === "ordered").version, 2);
 });
 
 test("rejects stale and conflicting manifests without returning keys or changing the row", async () => {
-  const before = (await rows()).find(row => row.installationId === "ordered");
-  const stale = await install("ordered", sign(manifest(1)));
+  await install("rejections", sign(manifest(2)));
+  const before = (await rows()).find(row => row.installationId === "rejections");
+  const stale = await install("rejections", sign(manifest(1)));
   assert.equal(stale.reason, "version-rollback");
   assert.deepEqual(stale.leaseKeys, []);
-  const conflict = await install("ordered", sign(manifest(2, {iat: 9_999})));
+  const conflict = await install("rejections", sign(manifest(2, {iat: 9_999})));
   assert.equal(conflict.reason, "version-conflict");
   assert.deepEqual(conflict.statusKeys, []);
-  assert.deepEqual((await rows()).find(row => row.installationId === "ordered"), before);
+  assert.deepEqual((await rows()).find(row => row.installationId === "rejections"), before);
 });
 
 test("invalid signatures never mutate a checkpoint or return keys", async () => {
@@ -136,32 +137,35 @@ test("serializes competing same-version submissions", async () => {
 test("generated SQL integrity constraints reject malformed checkpoint rows", async () => {
   await assert.rejects(pg.exec(`INSERT INTO entitlement_manifest_checkpoints
     (installation_id, issuer, audience, version, digest)
-    VALUES ('', 'issuer', 'audience', 1, '${"a".repeat(43)}')`));
+    VALUES (' ' , 'issuer', 'audience', 1, '${"A".repeat(43)}')`), /installation_id_nonempty/);
   await assert.rejects(pg.exec(`INSERT INTO entitlement_manifest_checkpoints
     (installation_id, issuer, audience, version, digest)
-    VALUES ('bad-version', 'issuer', 'audience', 9007199254740992, '${"a".repeat(43)}')`));
+    VALUES ('bad-version', 'issuer', 'audience', 9007199254740992, '${"A".repeat(43)}')`), /version_safe/);
   await assert.rejects(pg.exec(`INSERT INTO entitlement_manifest_checkpoints
     (installation_id, issuer, audience, version, digest)
-    VALUES ('bad-digest', 'issuer', 'audience', 1, 'not-base64url!')`));
+    VALUES ('bad-digest', 'issuer', 'audience', 1, '${"a".repeat(43)}')`), /digest_canonical/);
 });
 
 test("checkpoint state survives closing and reopening a durable PGlite client", async () => {
   const directory = await mkdtemp(join(tmpdir(), "pk-manifest-checkpoint-"));
   const dataPath = join(directory, "pglite-data");
+  let durablePg = new PGlite(dataPath);
   try {
-    let durablePg = new PGlite(dataPath);
     let durableDb = drizzle(durablePg, {casing: "snake_case"});
-    await durablePg.exec(migrationSql);
-    assert.equal((await installVerifiedEntitlementKeyManifest(durableDb, "durable", sign(manifest(1)), config)).valid, true);
+    await migrate(durableDb, {migrationsFolder});
+    const current = sign(manifest(2));
+    assert.equal((await installVerifiedEntitlementKeyManifest(durableDb, "durable", current, config)).valid, true);
     await durablePg.close();
 
     durablePg = new PGlite(dataPath);
     durableDb = drizzle(durablePg, {casing: "snake_case"});
-    const replay = await installVerifiedEntitlementKeyManifest(durableDb, "durable", sign(manifest(1)), config);
+    const rollback = await installVerifiedEntitlementKeyManifest(durableDb, "durable", sign(manifest(1)), config);
+    assert.equal(rollback.reason, "version-rollback");
+    const replay = await installVerifiedEntitlementKeyManifest(durableDb, "durable", current, config);
     assert.equal(replay.valid, true);
-    assert.equal((await durableDb.select().from(entitlementManifestCheckpoints))[0].version, 1);
-    await durablePg.close();
+    assert.equal((await durableDb.select().from(entitlementManifestCheckpoints))[0].version, 2);
   } finally {
+    await durablePg.close();
     await rm(directory, {recursive: true, force: true});
   }
 });
