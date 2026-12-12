@@ -133,7 +133,8 @@ export async function handleBoardMcp(request: Request, access: {productId: strin
         const handoff=(await latestEvent(tx,access.productId,"Agent handoff",cardId))?.after??null;
         const claim=(await latestEvent(tx,access.productId,"Agent claim",cardId))?.after??null;
         const attachments=await tx.select({id:activity.id,metadata:sql`${activity.after} - 'data'`}).from(activity).where(and(eq(activity.productId,access.productId),eq(activity.action,"Stored attachment"),sql`${activity.after}->>'cardId' = ${cardId}`));
-        return {...card,attachments,handoff,claim,board:card.kind,acceptanceCriteria:card.criteria,repository:product.repository,revision:product.revision,
+        const latestReview=(await latestEvent(tx,access.productId,"Task review",cardId))?.after??null;
+        return {...card,attachments,handoff,claim,latestReview,board:card.kind,acceptanceCriteria:card.criteria,repository:product.repository,revision:product.revision,
           readiness:{toStart:qualityIssues(card,card.kind==="bug"?"Ready to Fix":"Ready",policy),toComplete:qualityIssues(card,card.kind==="bug"?"Closed":"Done",policy)}};
       });
     },

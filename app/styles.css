@@ -301,3 +301,59 @@ input,select,textarea {background:var(--surface);}
 .product-doc-source { margin:7px 0 18px; color:#6b7872; font-size:12px; }
 .product-docs pre { margin:0; padding:24px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid #d8e1dc; border-radius:16px; background:#fbfcfa; color:#263b33; font:14px/1.7 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; }
 @media(max-width:600px) { .product-docs { width:min(100% - 24px, 980px); padding-top:28px; } .product-docs h1 { font-size:34px; } .product-docs pre { padding:16px; } }
+
+/* Keep the task controls in the detail panel when space is limited. */
+.task-row-title button { overflow-wrap:anywhere; }
+.task-person { font-size:11px; overflow-wrap:anywhere; color:var(--muted); }
+.task-person:empty { display:none; }
+.task-feedback { width:100%; min-width:0; display:grid; gap:6px; }
+.task-feedback textarea { display:block; margin-top:4px; resize:vertical; font-size:13px; }
+.task-decisions { display:flex; gap:4px; flex-wrap:wrap; }
+.task-decisions button {
+  padding:4px 7px; min-height:26px; font-size:12px; font-weight:600; line-height:1.3;
+  border:1px solid var(--line); border-radius:6px; background:var(--surface);
+}
+.task-decisions button:first-child { color:white; background:#17583e; border-color:#17583e; }
+.task-decisions button:hover { box-shadow:0 0 0 1px var(--accent); }
+.task-workspace:not([data-density=comfortable]) {
+  --task-padding:10px;
+  --task-gap:6px;
+  --task-font:13px;
+  --task-lines:3;
+}
+.task-workspace[data-density=condensed] {
+  --task-padding:6px;
+  --task-gap:4px;
+  --task-font:12px;
+  --task-lines:2;
+}
+.task-workspace:not([data-density=comfortable]) .task-row {
+  gap:var(--task-gap); font-size:var(--task-font); padding:var(--task-padding) 0;
+}
+.task-workspace:not([data-density=comfortable]) .task-row > select { padding:4px 6px; }
+.task-workspace:not([data-density=comfortable]) .task-card > select,
+.task-workspace:not([data-density=comfortable]) .task-drag-handle span { display:none; }
+.task-workspace:not([data-density=comfortable]) .task-draggable { position:relative; }
+.task-workspace:not([data-density=comfortable]) .task-drag-handle {
+  position:absolute; right:2px; top:2px; width:24px; height:24px; padding:0;
+  font-size:16px; justify-content:center;
+}
+.task-workspace:not([data-density=comfortable]) .task-card {
+  margin:var(--task-gap) 0; padding:var(--task-padding); align-items:flex-start; border-radius:8px;
+}
+.task-workspace:not([data-density=comfortable]) .task-card .task-row-title {
+  flex:1 1 calc(100% - 26px); padding-right:18px;
+}
+.task-workspace:not([data-density=comfortable]) .task-card .task-row-title button {
+  display:-webkit-box; -webkit-line-clamp:var(--task-lines); -webkit-box-orient:vertical;
+  overflow:hidden; line-height:1.35;
+}
+.task-workspace:not([data-density=comfortable]) .task-row-title small { margin-top:2px; font-size:11px; }
+.task-workspace:not([data-density=comfortable]) .task-card > input[type=checkbox] { width:14px; margin-top:2px; }
+.task-workspace[data-density=condensed] .task-decisions button { font-size:11px; padding:3px 5px; }
+.task-workspace[data-density=condensed] .board { padding:5px; gap:6px; }
+.task-workspace[data-density=condensed] .column { padding:6px; }
+.task-workspace[data-density=condensed] .task-group { padding:8px; margin:8px 0; }
+.task-workspace[data-density=condensed] .toolbar { margin-bottom:6px; gap:6px; font-size:12px; }
+.task-workspace[data-density=condensed] .toolbar :is(input,select) { padding:5px 7px; }
+.task-workspace .show-approved { font-weight:650; text-decoration:underline; text-underline-offset:3px; }

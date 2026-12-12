@@ -293,6 +293,15 @@ export default function Workspace({account, preview, userId, accountEmail}: {acc
             {isOwner && <Button variant="outline" onClick={() => {setPrompt(""); setIncludeRoadmap(false); setCardIds([]); setPlannerConnection(undefined); setPanel("ai");}}><Sparkles size={16}/> AI planner{selectedProposals.length > 0 && " · " + selectedProposals.length}</Button>}
         </div>
         {taskMode?<TaskWorkspace key={product.id} cards={snapshot!.cards.filter(c=>c.kind==='development')} config={taskConfig} productId={product.id} userId={userId??product.owner} preview={!!preview} canEdit={canEdit} busy={busy} open={(c,status)=>openCard(c?.status??status??'Backlog',c)}
+          review={isOwner && !preview ? async (cardId, approved, feedback) => {
+            const response = await fetch("/api/collaboration", {
+              method:"POST", headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({action:"task.review",productId:product.id,revision:product.revision,cardId,approved,feedback}),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Could not review task.");
+            setSnapshot(await request<Snapshot>(product.id));
+          } : undefined}
           move={(c,status)=>moveCard(c,status,null)}
           assign={async(c,assigneeId)=>{const r=await fetch('/api/collaboration',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'work',productId:product.id,revision:product.revision,requestId:crypto.randomUUID(),cardId:c.id,fields:{...workFields.parse(c.execution?.work??{}),assigneeId:assigneeId||null}})});const d=await r.json();if(!r.ok)throw new Error(d.error);setSnapshot(await request<Snapshot>(product.id));}}
           quickAdd={async(title,client,agency)=>{await request(undefined,{action:'card.save',productId:product.id,revision:product.revision,fields:{kind:'development',status:'Backlog',title,execution:{work:{client,agency}}}});setSnapshot(await request<Snapshot>(product.id));}}

@@ -238,3 +238,57 @@ test('MCP updates and duplicate deletion enforce scope, revision, claims and rep
  const deleted=history.filter(e=>e.action==='Deleted card');assert.equal(deleted.length,1);assert.equal(deleted[0].before.id,duplicate.id);assert.equal(deleted[0].after.duplicateOf,survivor.id);
  const direct=await call('delete_card',{cardId:survivor.id,expectedRevision:2,requestId:crypto.randomUUID(),reason:'Remove test task'});assert.equal(direct.result.isError,undefined);
 });
+
+test('owner reviews a pending task exactly once and records feedback with the transition',async()=>{
+ const p=await fixture(), c=await card(p);
+ const submit=async()=>db.transaction(tx=>api.saveCard(tx,p.id,'owner',{...c,status:'Review'},c.id));
+ const decide=(data={})=>api.collaborationPOST(req('/api/collaboration',{
+  productId:p.id,cardId:c.id,action:'task.review',approved:false,feedback:'Please clarify',revision:0,...data
+ }));
+ globalThis.__kanbanUser='owner';
+ assert.equal((await decide()).status,409);
+ await submit();
+ globalThis.__kanbanUser='editor';
+ assert.equal((await decide()).status,403);
+ globalThis.__kanbanUser='owner';
+ assert.equal((await decide({feedback:'  '})).status,400);
+ assert.equal((await decide({cardId:crypto.randomUUID()})).status,404);
+ assert.equal((await (await decide()).json()).status,'In Progress');
+ assert.equal((await decide()).status,409);
+ await submit();
+ assert.equal((await decide({approved:true})).status,409);
+ assert.equal((await (await decide({approved:true,feedback:'',revision:1})).json()).status,'Done');
+ const events=await db.select().from(api.activity).where(api.eq(api.activity.productId,p.id));
+ const comments=events.filter(e=>e.action==='Comment').map(e=>e.after.text);
+ assert.deepEqual(comments.sort(),['Approved','Changes requested\nPlease clarify']);
+ assert.equal(events.filter(e=>e.action==='Task review').length,2);
+ assert.equal((await db.select().from(api.cards).where(api.eq(api.cards.id,c.id)))[0].status,'Done');
+});
+
+test('a blocked task stays in review and MCP can read but cannot issue the owner decision',async()=>{
+ const p=await fixture(), c=await card(p), blocker=await card(p);
+ await db.transaction(tx=>api.saveCard(tx,p.id,'owner',{...c,status:'Review'},c.id));
+ await db.update(api.cards).set({execution:{blockers:[blocker.id]}}).where(api.eq(api.cards.id,c.id));
+ globalThis.__kanbanUser='owner';
+ const input={productId:p.id,cardId:c.id,action:'task.review',approved:true,revision:0};
+ const rejected=await api.collaborationPOST(req('/api/collaboration',input));
+ assert.equal(rejected.status,400);
+ assert.match((await rejected.json()).error,/Waiting for/);
+ const credential=api.createMcpToken();
+ await db.insert(api.mcpTokens).values({productId:p.id,createdBy:'owner',label:'Review reader',digest:credential.digest,canWrite:true,expiresAt:new Date(Date.now()+60000)});
+ const call=async(name,args)=>(await api.workspaceMCP(new Request('https://example.test/api/mcp/workspace',{
+  method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+credential.token},
+  body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})
+ }))).json();
+ const read=async()=>JSON.parse((await call('get_card',{productId:p.id,cardId:c.id})).result.content[0].text);
+ assert.equal((await call('collaborate',{...input,requestId:crypto.randomUUID()})).error.code,-32602);
+ assert.equal((await read()).status,'Review');
+ assert.equal((await read()).latestReview,null);
+ await db.update(api.cards).set({execution:null}).where(api.eq(api.cards.id,c.id));
+ assert.equal((await api.collaborationPOST(req('/api/collaboration',{...input,approved:false,feedback:'Add a diagram.'}))).status,200);
+ const updated=await read();
+ assert.equal(updated.status,'In Progress');
+ assert.equal(updated.latestReview.feedback,'Add a diagram.');
+ assert.equal(updated.latestReview.approved,false);
+ assert.equal(updated.latestReview.revision,updated.revision);
+});

@@ -4,6 +4,7 @@ import {activity,cards} from '../../../lib/schema';
 import {and,desc,eq,sql,or} from 'drizzle-orm';
 import {z} from 'zod';
 import {productAccess,memberIds} from '../../../lib/product-access';
+import {reviewTask} from '../../../lib/task-review';
 import {collaborate} from '../../../lib/collaboration-store';
 import {RequestError} from '../../../lib/card-write';
 import {isMcpOriginAllowed} from '../../../lib/mcp-token';
@@ -24,5 +25,5 @@ export async function POST(request:Request){try{
  if(!isMcpOriginAllowed(request))return Response.json({error:'Invalid origin.'},{status:403});
  const raw=await request.text();if(raw.length>100000)return Response.json({error:'Request too large.'},{status:413});
  const input=JSON.parse(raw),productId=z.uuid().parse(input.productId);
- return Response.json(await database().transaction(async tx=>{const {product,role}=await productAccess(tx,productId,userId,true);return collaborate(tx,product,userId,role,input);}));
+ return Response.json(await database().transaction(async tx=>{const {product,role}=await productAccess(tx,productId,userId,true);if(input.action==="task.review")return reviewTask(tx,product,userId,input);return collaborate(tx,product,userId,role,input);}));
 }catch(e){return failure(e);}}
