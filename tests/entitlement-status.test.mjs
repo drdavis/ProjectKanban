@@ -40,7 +40,7 @@ test("verifies every bounded status operation without granting rights", async ()
     ["reinstate_installation", {}, { type: "reinstate-installation" }],
   ];
   for (const [operation, extra, expected] of cases) {
-    const report = await verifyEntitlementStatus(sign({ ...claims, operation, ...extra }), config, () => 1_150);
+    const report = await verifyEntitlementStatus(sign({ ...claims, lease_id: undefined, operation, ...extra }), config, () => 1_150);
     assert.deepEqual(report, { valid: true, reason: "verified", policyEpoch: 5, issuedAt: 1_100, operation: expected });
     assert.equal("state" in report, false);
     assert.equal("capabilities" in report, false);
@@ -48,6 +48,10 @@ test("verifies every bounded status operation without granting rights", async ()
 });
 
 test("pins status Ed25519 headers, key use, signature, and key lifecycle", async () => {
+  for (const field of ["validFromIat", "validUntilIat"]) {
+    const keys = [{ ...config.keys[0], [field]: undefined }];
+    assert.equal((await verifyEntitlementStatus(sign(), { ...config, keys }, () => 1_150)).reason, "invalid-signing-key");
+  }
   assert.equal((await verifyEntitlementStatus(sign(claims, { ...header, alg: "EdDSA" }), config, () => 1_150)).reason, "invalid-header");
   assert.equal((await verifyEntitlementStatus(sign(claims, { ...header, typ: "JWT" }), config, () => 1_150)).reason, "invalid-header");
   assert.equal((await verifyEntitlementStatus(sign(claims, { ...header, kid: "unknown" }), config, () => 1_150)).reason, "unknown-signing-key");

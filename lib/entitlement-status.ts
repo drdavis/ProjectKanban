@@ -168,13 +168,12 @@ export async function verifyEntitlementStatus(
     || trusted.challenge.expiresAt - trusted.challenge.issuedAt > MAX_CHALLENGE_LIFETIME_SECONDS) {
     return failure("invalid-challenge");
   }
-  if ((key.validFromIat !== undefined && !safeSeconds.safeParse(key.validFromIat).success)
-    || (key.validUntilIat !== undefined && !safeSeconds.safeParse(key.validUntilIat).success)
-    || (key.validFromIat !== undefined && key.validUntilIat !== undefined && key.validFromIat >= key.validUntilIat)) {
+  if (key.validFromIat === undefined || key.validUntilIat === undefined
+    || !safeSeconds.safeParse(key.validFromIat).success || !safeSeconds.safeParse(key.validUntilIat).success
+    || key.validFromIat >= key.validUntilIat) {
     return failure("invalid-signing-key");
   }
-  if ((key.validFromIat !== undefined && claims.iat < key.validFromIat)
-    || (key.validUntilIat !== undefined && claims.iat >= key.validUntilIat)) {
+  if (claims.iat < key.validFromIat || claims.iat >= key.validUntilIat) {
     return failure("signing-key-not-valid-at-issuance");
   }
   if (claims.iss !== trusted.issuer || claims.aud !== trusted.audience || claims.sub !== trusted.licenseId
