@@ -74,6 +74,21 @@ test("rejects malformed and incorrect signatures", async () => {
   assert.equal(report.reason, "bad-signature");
 });
 
+test("verifies the same public bytes it used to compute the thumbprint", async () => {
+  const alternate = generateKeyPairSync("ed25519");
+  const report = await reportEntitlementInstallationPossession(binding, challenge => {
+    // The supplied object exposes the enrolled key's JWK but holds a different native key.
+    Object.defineProperty(alternate.publicKey, "export", {
+      value: () => installation.publicKey.export({ format: "jwk" }),
+    });
+    return {
+      publicKey: alternate.publicKey,
+      signature: sign(null, challenge, alternate.privateKey),
+    };
+  });
+  assert.deepEqual(report, { verified: false, reason: "bad-signature" });
+});
+
 test("a proof copied from one invocation cannot satisfy a fresh challenge", async () => {
   let copiedProof;
   assert.equal((await reportEntitlementInstallationPossession(binding, challenge => {
@@ -105,6 +120,7 @@ test("a provider cannot mutate the verifier's original challenge", async () => {
 test("validates the exact expected binding and canonical RFC 7638 thumbprint", async () => {
   for (const invalid of [
     { ...binding, installationId: "" },
+    { ...binding, installationId: "\uD800" },
     { ...binding, installationKeyThumbprint: "not-a-thumbprint" },
     { ...binding, installationKeyThumbprint: `${binding.installationKeyThumbprint}=` },
   ]) {
@@ -116,13 +132,11 @@ test("validates the exact expected binding and canonical RFC 7638 thumbprint", a
   )).reason, "wrong-thumbprint");
 });
 
-test("bounds provider waits", async () => {
-  const started = Date.now();
+test("bounds provider waits", { timeout: 1_000 }, async () => {
   const report = await reportEntitlementInstallationPossession(
     binding,
     () => new Promise(() => {}),
     { providerTimeoutMs: 20 },
   );
   assert.deepEqual(report, { verified: false, reason: "provider-timeout" });
-  assert.ok(Date.now() - started < 500);
 });

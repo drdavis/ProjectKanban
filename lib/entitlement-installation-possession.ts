@@ -1,8 +1,9 @@
 import {
   createHash,
+  createPublicKey,
+  KeyObject,
   randomBytes,
   verify,
-  type KeyObject,
 } from "node:crypto";
 import type { EntitlementLeaseConfiguration } from "./entitlement-lease.ts";
 
@@ -47,9 +48,8 @@ export interface InstallationPossessionOptions {
 const failure = (reason: Exclude<InstallationPossessionReason, "verified">): InstallationPossessionReport =>
   ({ verified: false, reason });
 
-function isCanonicalThumbprint(value: string): boolean {
+function isCanonicalSha256(value: string): boolean {
   return /^[A-Za-z0-9_-]{43}$/.test(value)
-    && Buffer.from(value, "base64url").length === 32
     && Buffer.from(value, "base64url").toString("base64url") === value;
 }
 
@@ -73,12 +73,10 @@ function challengeFor(installationId: string, thumbprint: string): Buffer {
 
 function publicEd25519Jwk(key: KeyObject): { crv: "Ed25519"; kty: "OKP"; x: string } | undefined {
   try {
-    if (key.type !== "public" || key.asymmetricKeyType !== "ed25519") return undefined;
+    if (!(key instanceof KeyObject) || key.type !== "public" || key.asymmetricKeyType !== "ed25519") return undefined;
     const jwk = key.export({ format: "jwk" });
     if (jwk.crv !== "Ed25519" || jwk.kty !== "OKP" || typeof jwk.x !== "string"
-      || !/^[A-Za-z0-9_-]{43}$/.test(jwk.x)
-      || Buffer.from(jwk.x, "base64url").length !== 32
-      || Buffer.from(jwk.x, "base64url").toString("base64url") !== jwk.x) return undefined;
+      || !isCanonicalSha256(jwk.x)) return undefined;
     return { crv: "Ed25519", kty: "OKP", x: jwk.x };
   } catch {
     return undefined;
@@ -91,38 +89,24 @@ function thumbprintFor(jwk: { crv: "Ed25519"; kty: "OKP"; x: string }): string {
   return createHash("sha256").update(canonical, "utf8").digest("base64url");
 }
 
-function waitForProvider(
+async function waitForProvider(
   provider: InstallationPossessionProvider,
   challenge: Buffer,
   timeoutMs: number,
 ): Promise<InstallationPossessionProof | "timeout" | undefined> {
-  return new Promise(resolve => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        resolve("timeout");
-      }
-    }, timeoutMs);
-    // Promise.resolve().then also converts a synchronous provider throw into a
-    // provider failure. The copy prevents the provider changing verifier input.
-    Promise.resolve().then(() => provider(Buffer.from(challenge))).then(
-      proof => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          resolve(proof);
-        }
-      },
-      () => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          resolve(undefined);
-        }
-      },
-    );
+  const stopAt = performance.now() + timeoutMs;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">(resolve => {
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
   });
+  // The copy prevents the provider changing the verifier's challenge.
+  const pending = Promise.resolve().then(() => provider(Buffer.from(challenge))).catch(() => undefined);
+  try {
+    const proof = await Promise.race([pending, timeout]);
+    return performance.now() >= stopAt ? "timeout" : proof;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Performs a point-in-time, report-only proof check. It grants no access. */
@@ -134,9 +118,9 @@ export async function reportEntitlementInstallationPossession(
   // Snapshot all trusted binding data before the first await.
   const installationId = binding?.installationId;
   const expectedThumbprint = binding?.installationKeyThumbprint;
-  if (typeof installationId !== "string" || installationId.length === 0
+  if (typeof installationId !== "string" || installationId.length === 0 || !installationId.isWellFormed()
     || Buffer.byteLength(installationId, "utf8") > 4_096
-    || typeof expectedThumbprint !== "string" || !isCanonicalThumbprint(expectedThumbprint)) {
+    || typeof expectedThumbprint !== "string" || !isCanonicalSha256(expectedThumbprint)) {
     return failure("invalid-binding");
   }
   if (!provider) return failure("provider-missing");
@@ -159,11 +143,11 @@ export async function reportEntitlementInstallationPossession(
   const jwk = publicEd25519Jwk(publicKey);
   if (!jwk) return failure("invalid-key");
   if (thumbprintFor(jwk) !== expectedThumbprint) return failure("wrong-thumbprint");
-  if (!(signature instanceof Uint8Array) || signature.byteLength !== 64) {
-    return failure("bad-signature");
-  }
   try {
-    return verify(null, challenge, publicKey, Buffer.from(signature))
+    if (!(signature instanceof Uint8Array) || signature.byteLength !== 64) return failure("bad-signature");
+    // Verify with the exact public bytes that produced the accepted thumbprint.
+    const verifiedKey = createPublicKey({ key: jwk, format: "jwk" });
+    return verify(null, challenge, verifiedKey, Buffer.from(signature))
       ? { verified: true, reason: "verified" }
       : failure("bad-signature");
   } catch {
