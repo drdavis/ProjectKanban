@@ -71,6 +71,13 @@
       "when": 1796874454147,
       "tag": "0009_entitlement_seat_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797037827616,
+      "tag": "0010_entitlement_manifest_checkpoint",
+      "breakpoints": true
     }
   ]
 }

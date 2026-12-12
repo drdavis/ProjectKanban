@@ -66,3 +66,4 @@ export { aiConnections } from "./provider-schema";
 
 export { productMembers } from "./member-schema";
 export { entitlementInstallationReports, entitlementSeats } from "./entitlement-seat-schema";
+export { entitlementManifestCheckpoints } from "./entitlement-manifest-checkpoint-schema";
