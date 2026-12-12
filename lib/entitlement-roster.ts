@@ -10,7 +10,7 @@ type QueryRow = {
 
 export type RosterQueryClient = {
   query?: (sql: string, parameters: unknown[]) => Promise<{rows: QueryRow[]}>;
-  unsafe?: (sql: string, parameters: unknown[]) => Promise<QueryRow[]>;
+  unsafe?: (sql: string, parameters: string[][]) => Promise<QueryRow[]>;
 };
 
 const rosterSql = `
