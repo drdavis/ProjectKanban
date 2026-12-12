@@ -85,6 +85,13 @@
       "when": 1797118724854,
       "tag": "0011_ai_credit_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797118813523,
+      "tag": "0012_entitlement_status_ledger",
+      "breakpoints": true
     }
   ]
 }

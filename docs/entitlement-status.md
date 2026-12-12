@@ -20,4 +20,12 @@ The payload is strict JSON with no duplicate decoded property names. All compact
 
 `operation: revoke_lease` additionally requires exactly one `lease_id`; it permanently adds that lease ID to the durable revoked-ID set. `revoke_license` and `revoke_installation` have no additional fields. `reinstate_license` and `reinstate_installation` are explicit and accepted only above the caller's current policy epoch. There is deliberately no lease reinstatement operation. Revocations below the current epoch are stale; same-epoch revocations may be verified for idempotent replay.
 
-The caller must generate challenges cryptographically, persist them durably, and consume them exactly once. Applying a verified operation, advancing the policy epoch, recording revoked lease IDs, and consuming the challenge must eventually occur atomically under the installation lock. That persistence/application integration is deferred; this module only returns a bounded typed diagnostic and cannot authorize application behavior.
+## Report-only storage
+
+Migration 0012 follows the credit ledger migration. The status ledger hashes the issuer, audience, license, installation and enrolled key into a binding identifier. Changing a binding starts a distinct history and requires separate enrollment controls.
+
+`beginStatusCheck` reuses one outstanding random challenge per binding until expiry or consumption. `recordSignedStatus` locks that binding, checks the signed response against the stored challenge and consumes it in the same transaction as the policy change. At the same epoch, only an identical revocation can repeat. Lease revocations survive reinstatement of a license or installation.
+
+`readStatusReport` also advances the stored time floor. A backward jump over five minutes latches a clock block and invalidates the challenge. Recovery requires a future online revalidation flow. The report covers recorded events only. A complete policy sync, authenticated recovery, and access enforcement remain rollout prerequisites.
+
+For rollback during report-only rollout, stop the caller and retain the additive tables so time and revocation history survive.
