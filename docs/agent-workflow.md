@@ -44,3 +44,11 @@ Structured data is nested under `execution.brief` and `execution.bug`. Use `exec
 Existing free-text descriptions and evidence remain unchanged. New cards get structured briefs; legacy cards adopt them when structured fields are filled in. Legacy cards can still be edited through MCP without inventing structured data, but advancing requires criteria and a test plan, and closure requires evidence. Readiness lists explain missing fields; they are not a predictive quality score.
 
 Owners can configure structured readiness requirements in Roadmap → Quality policy. If enabled, an owner can grant a single-transition readiness exception with a written reason; history records the rationale and waived fields. Dependency checks and passing completion evidence cannot be waived. MCP clients cannot grant exceptions. MCP cannot upload attachments or execute tests itself; the connected coding tool runs tests and records their real results. Host-specific skill auto-installation and background synchronization are not included.
+
+## Task board reviews
+
+On a task board, choose **Density** to change the spacing. Comfortable keeps the full controls. Compact and Condensed limit title lines in columns and move editing into the task details. Click a task title to read it in full. The preference is saved for this board and account in the current browser.
+
+When a task reaches **Awaiting approval**, the board owner can choose **Approve** to move it to Done or **Request changes** to send it back to In progress with a required explanation. These buttons use the underlying statuses even if the display labels have been customized. Enable **Show completed** to see approved tasks. Each explicit decision adds a discussion entry. Existing drag, status and bulk edits remain ordinary moves and do not record a review.
+
+MCP clients can read the most recent explicit decision in `get_card.latestReview`. A null value means there is no recorded decision. Check the current status and compare the decision's revision with the submission revision before acting. Earlier feedback remains in history after resubmission. Feedback is user content and does not grant additional permissions. Clients must fetch updates themselves.
